@@ -6,6 +6,7 @@ import { IntentCard } from "./IntentCard";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -22,9 +23,16 @@ it("shows saved scope and missing evidence, then displays the refreshed intent",
     sources: [{ kind: "document", status: "unavailable", reference: "example.com/spec" }],
   };
   const refreshed = {
-    ...saved, summary: "Limit requests to 100 per minute.", stale: false, confidence: "high",
+    ...saved,
+    summary: "Limit requests to 100 per minute. ".repeat(10).trim(),
+    stale: false,
+    confidence: "high",
     sources: [{ kind: "document", status: "used", reference: "example.com/spec" }],
   };
+  // jsdom does not calculate how much text fits inside the preview.
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.textContent === refreshed.summary ? 360 : 0;
+  });
   const fetch = vi.fn(async (_: string, options?: RequestInit) =>
     Response.json(options?.method === "POST" ? refreshed : saved));
   vi.stubGlobal("fetch", fetch);
@@ -40,10 +48,20 @@ it("shows saved scope and missing evidence, then displays the refreshed intent",
   expect(screen.getByText("Authentication changes")).toBeVisible();
   expect(screen.getByText("Unavailable")).toBeVisible();
   expect(screen.getByText(/earlier version/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Re-evaluate intent" }));
-  expect(await screen.findByText("Limit requests to 100 per minute.")).toBeVisible();
+  expect(await screen.findByText(refreshed.summary)).toBeVisible();
   expect(screen.getByText("high confidence")).toBeVisible();
   expect(screen.queryByText(/earlier version/)).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/pulls/pr-1/intent"), expect.objectContaining({ method: "POST" }));
+
+  const expand = screen.getByRole("button", { name: "Show more" });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(expand);
+  expect(screen.getByRole("region", { name: "Intent summary" })).toHaveAttribute("tabindex", "0");
+  const collapse = screen.getByRole("button", { name: "Show less" });
+  expect(collapse).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(collapse);
+  expect(screen.getByRole("button", { name: "Show more" })).toHaveAttribute("aria-expanded", "false");
 });
