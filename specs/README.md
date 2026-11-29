@@ -17,3 +17,4 @@ The [planner](../docs/development-agents.md#planner) saves its Markdown specific
 - [Finding icons and previews](pr-finding-previews.md)
 - [Agent skills](agent-skills.md)
 - [Conventions Extractor](conventions-extractor.md)
+- [PR Intent Layer](intent-layer.md)

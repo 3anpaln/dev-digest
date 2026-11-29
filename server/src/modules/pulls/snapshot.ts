@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, lte, or } from 'drizzle-orm';
 import type { PrDetail } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import { prCommits, prFiles, pullRequests } from '../../db/schema.js';
@@ -11,13 +11,28 @@ export async function savePullSnapshot(
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     // Updating the parent first serializes refreshes for this PR.
+    const updatedAt = detail.updated_at ? new Date(detail.updated_at) : null;
     const [updated] = await tx.update(pullRequests).set({
+      ...(updatedAt ? {
+        updatedAt,
+        headSha: detail.head_sha,
+        title: detail.title,
+        base: detail.base,
+        branch: detail.branch,
+        status: detail.status,
+      } : {}),
       body: detail.body ?? null,
       additions: detail.additions,
       deletions: detail.deletions,
       filesCount: detail.files_count,
     })
-      .where(and(eq(pullRequests.workspaceId, workspaceId), eq(pullRequests.id, prId)))
+      .where(and(
+        eq(pullRequests.workspaceId, workspaceId),
+        eq(pullRequests.id, prId),
+        updatedAt
+          ? or(isNull(pullRequests.updatedAt), lte(pullRequests.updatedAt, updatedAt))
+          : eq(pullRequests.headSha, detail.head_sha),
+      ))
       .returning({ id: pullRequests.id });
     if (!updated) return false;
 

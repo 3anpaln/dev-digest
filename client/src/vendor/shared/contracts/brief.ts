@@ -7,9 +7,9 @@ import { z } from 'zod';
 
 // ---- Intent ----
 export const Intent = z.object({
-  intent: z.string(),
-  in_scope: z.array(z.string()),
-  out_of_scope: z.array(z.string()),
+  summary: z.string().trim().min(1).max(800),
+  in_scope: z.array(z.string().trim().min(1).max(300)).max(12),
+  out_of_scope: z.array(z.string().trim().min(1).max(300)).max(12),
 });
 export type Intent = z.infer<typeof Intent>;
 

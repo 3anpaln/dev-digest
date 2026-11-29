@@ -1,5 +1,5 @@
 import type { Container } from '../../platform/container.js';
-import type { Provider, Review, RunSkill, RunTrace, UnifiedDiff } from '@devdigest/shared';
+import type { PrIntentRecord, Provider, Review, RunSkill, RunTrace, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
 import { RunLogger, savedLog } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
@@ -101,6 +101,7 @@ export class ReviewRunExecutor {
 
     let diff: UnifiedDiff;
     try {
+      pull = await this.container.intent.refreshPull(pull, repo);
       diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
         kind: 'tool',
       });
@@ -111,6 +112,17 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    const intentNeeded = () => jobs.some(({ runId }) => !this.container.runBus.isComplete(runId));
+    const intent = intentNeeded()
+      ? await this.container.intent.resolve(
+        pull, repo, diff, (message, data) => runLog.info(message, { intent: data }), { isNeeded: intentNeeded },
+      )
+        .catch(() => {
+          runLog.info('PR intent is unavailable. Continuing with the diff.');
+          return undefined;
+        })
+      : undefined;
+
     for (const job of jobs) {
       const { agent, runId } = job;
       const agentStart = Date.now();
@@ -119,7 +131,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, job, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, job, runLog, intent);
         logger?.info(
           {
             runId,
@@ -150,6 +162,7 @@ export class ReviewRunExecutor {
     diff: UnifiedDiff,
     job: ReviewJob,
     parentLog: RunLogger,
+    intent?: PrIntentRecord,
   ): Promise<RunOutcome> {
     const { agent, runId, skills, skillBodies, skillConfigurationFailed } = job;
     let firstDispatchAt: string | undefined;
@@ -212,6 +225,7 @@ export class ReviewRunExecutor {
         },
         model: agent.model,
         diff,
+        intent,
         llm,
         // Per-agent review strategy (configured in the Agent editor); falls back
         // to the studio default. single-pass = whole diff in one call.

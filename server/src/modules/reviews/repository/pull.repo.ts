@@ -46,23 +46,37 @@ export async function markReviewed(db: Db, prId: string, sha: string): Promise<v
 
 // ---- intent ---------------------------------------------------------------
 
-export async function upsertIntent(db: Db, prId: string, intent: Intent): Promise<void> {
-  await db
-    .insert(t.prIntent)
-    .values({
-      prId,
-      intent: intent.intent,
+export type IntentEvidence = NonNullable<typeof t.prIntent.$inferSelect.evidence>;
+
+export async function upsertIntent(
+  db: Db,
+  pull: PullRow,
+  intent: Intent,
+  evidence: IntentEvidence,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(t.pullRequests)
+      .where(and(eq(t.pullRequests.id, pull.id), eq(t.pullRequests.workspaceId, pull.workspaceId)))
+      .for('update');
+    if (!current || current.headSha !== pull.headSha || current.base !== pull.base
+      || current.title !== pull.title || current.body !== pull.body) return false;
+
+    const saved = await getIntent(tx, pull.id);
+    if (saved?.evidence && saved.evidence.started_at >= evidence.started_at) return false;
+
+    const values = {
+      intent: intent.summary,
       inScope: intent.in_scope,
       outOfScope: intent.out_of_scope,
-    })
-    .onConflictDoUpdate({
-      target: t.prIntent.prId,
-      set: { intent: intent.intent, inScope: intent.in_scope, outOfScope: intent.out_of_scope },
-    });
+      evidence,
+    };
+    await tx.insert(t.prIntent).values({ prId: pull.id, ...values })
+      .onConflictDoUpdate({ target: t.prIntent.prId, set: values });
+    return true;
+  });
 }
 
-export async function getIntent(db: Db, prId: string): Promise<Intent | undefined> {
+export async function getIntent(db: Db, prId: string) {
   const [row] = await db.select().from(t.prIntent).where(eq(t.prIntent.prId, prId));
-  if (!row) return undefined;
-  return { intent: row.intent, in_scope: row.inScope, out_of_scope: row.outOfScope };
+  return row;
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
@@ -17,6 +17,29 @@ describe('routes (no DB)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: 'ok' });
     await app.close();
+  });
+
+  it('reads empty intent with the authenticated workspace and rejects an unknown PR', async () => {
+    const workspace = { id: crypto.randomUUID(), name: 'Test workspace' };
+    const app = await buildApp({ config, overrides: { auth: {
+      currentUser: async () => ({ id: crypto.randomUUID(), name: 'Tester', email: 'test@example.com' }),
+      currentWorkspace: async () => workspace,
+    } } });
+    const prId = crypto.randomUUID();
+    const getPull = vi.spyOn(app.container.reviewRepo, 'getPull')
+      .mockResolvedValueOnce({ id: prId } as NonNullable<Awaited<ReturnType<typeof app.container.reviewRepo.getPull>>>)
+      .mockResolvedValueOnce(undefined);
+    vi.spyOn(app.container.reviewRepo, 'getIntent').mockResolvedValue(undefined);
+    try {
+      const response = await app.inject({ url: `/pulls/${prId}/intent` });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toBeNull();
+      expect(getPull).toHaveBeenCalledWith(workspace.id, prId);
+      const unknown = await app.inject({ url: `/pulls/${crypto.randomUUID()}/intent`, method: 'POST' });
+      expect(unknown.statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
   });
 
   it('POST /settings/test-connection (github) returns structured ConnTestResult', async () => {

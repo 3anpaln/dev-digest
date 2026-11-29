@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { PrCommentInput, type FindingPreview, type PrListItem, PrDetail, type GitHubClient, type PrReviewComment } from '@devdigest/shared';
+import { PrCommentInput, type FindingPreview, type PrListItem, PrDetail, PrIntentRecord, type GitHubClient, type PrReviewComment } from '@devdigest/shared';
 import { findingSummariesForPulls } from './finding-previews.js';
 import { reviewCostsForPulls } from './latest-run.js';
 import { readPullSnapshot, savePullSnapshot } from './snapshot.js';
@@ -161,6 +161,21 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
         review_cost: reviewCosts.get(r.id) ?? null,
       };
     });
+  });
+
+  app.get('/pulls/:id/intent', { schema: { params: IdParams, response: { 200: PrIntentRecord.nullable() } } }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return container.intent.get(workspaceId, req.params.id);
+  });
+
+  app.post('/pulls/:id/intent', {
+    schema: { params: IdParams, response: { 200: PrIntentRecord } },
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return container.intent.refresh(workspaceId, req.params.id, (message, data) =>
+      req.log.info({ prId: req.params.id, ...data }, message),
+    );
   });
 
   app.get('/pulls/:id/findings', { schema: { params: IdParams } }, async (req): Promise<FindingPreview[]> => {

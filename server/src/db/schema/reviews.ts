@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { PrIntentRecord } from '@devdigest/shared';
 import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces } from './core';
@@ -52,6 +53,7 @@ export const prIntent = pgTable('pr_intent', {
   intent: text('intent').notNull(),
   inScope: jsonb('in_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   outOfScope: jsonb('out_of_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  evidence: jsonb('evidence').$type<Pick<PrIntentRecord, 'confidence' | 'sources' | 'model' | 'classified_at'> & { fingerprint: string; started_at: string }>(),
 });
 
 export const prBrief = pgTable('pr_brief', {

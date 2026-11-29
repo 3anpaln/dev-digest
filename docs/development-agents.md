@@ -1,6 +1,6 @@
 # Development agents
 
-Invoke `planner` for a specification and Development Plan. When implementation is authorized, pass the request, specification path if present, and complete plan to `implementer`. The parent passes the resulting diff and verification report to the separate architecture and security reviewers. In Claude Code, use the project agents in `.claude/agents/`. In a trusted local Codex project, use the agents in `.codex/agents/`.
+Invoke `planner` for a specification and Development Plan, following the [approval gates](#role-handoffs). Once the user approves implementation after reviewing the plan, pass the request, specification path if present, and complete plan to `implementer`. The parent passes the resulting diff and verification report to the separate architecture and security reviewers. In Claude Code, use the project agents in `.claude/agents/`. In a trusted local Codex project, use the agents in `.codex/agents/`.
 
 The planner's instructions limit writes to Markdown specifications under the repository-root `specs/` directory. Claude Code gives the planner file editing tools. Codex uses the parent session's sandbox and approval policy. Use a session that permits file edits to save a specification. A plan describes the work and carries only the authorization already provided by the user.
 
@@ -88,15 +88,21 @@ For a Codex CLI smoke test, launch from the trusted project or fixture in a pers
 
 The parent routes optional assignments and passes the relevant evidence at each step. Send the original request and full plan through to final verification. Share the candidate diff and actual check results with reviewers. For shell-free roles, provide the diff and results in the brief.
 
+1. **Before planning, when brainstorming or investigation was needed.** Present the findings, options, and open decisions that affect the plan. Wait for the user to approve proceeding and carry any decisions into the planner brief. A request that needs no discovery can go directly to the planner.
+2. **After every planner handoff.** Present the Development Plan and link the specification if one exists. Pause for the user to review them and choose whether to revise them or approve the next step. Apply requested revisions and return the updated plan and spec to this gate. Start implementation, test writing, or any other follow-on work only after the user approves that step at this gate, even when the original request included implementation.
+
 ```mermaid
 flowchart TD
-  idea["Change request"] -->|Options, when needed| brainstorm["Brainstorm"]
-  idea -->|Focused question, when needed| investigator["Investigator"]
-  idea -->|Requirements| planner["Planner"]
-  brainstorm -->|Trade-offs and recommendation| planner
-  investigator -->|Source trace| planner
-  planner -->|Authorized plan| implementer["Implementer"]
-  planner -->|Assigned coverage| testWriter["Test writer"]
+  idea["Change request"] -->|Options needed| brainstorm["Brainstorm"]
+  idea -->|Focused question| investigator["Investigator"]
+  idea -->|No discovery needed| planner["Planner"]
+  brainstorm -->|Trade-offs and recommendation| discoveryGate{"User approves planning"}
+  investigator -->|Source trace| discoveryGate
+  discoveryGate -->|Approved direction| planner
+  planner -->|Plan and spec| planGate{"User reviews plan and spec"}
+  planGate -->|Request revisions| planner
+  planGate -->|Approve implementation| implementer["Implementer"]
+  planGate -->|Approve test writing| testWriter["Test writer"]
   implementer -->|Candidate| candidate["Implementation and check evidence"]
   testWriter -->|Tests and results| candidate
   candidate -->|Affected boundaries| architectureReviewer["Architecture reviewer"]
