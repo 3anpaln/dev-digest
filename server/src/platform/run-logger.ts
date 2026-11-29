@@ -1,4 +1,4 @@
-import { AttemptUsage, type RunEventKind, type RunLogLine } from '@devdigest/shared';
+import { AttemptUsage, IntentTelemetry, type RunEventKind, type RunLogLine } from '@devdigest/shared';
 import type { RunBus } from './sse.js';
 
 /**
@@ -36,8 +36,10 @@ const LEVEL: Record<RunEventKind, keyof PinoLike> = {
 export function savedLog(bus: RunBus, runId: string): RunLogLine[] {
   return bus.buffer(runId).map(({ t, kind, msg, data }) => {
     const line = { t, kind, msg };
-    if (!data || typeof data !== 'object' || !('usage' in data)) return line;
-    return { ...line, usage: AttemptUsage.parse(data.usage) };
+    if (!data || typeof data !== 'object') return line;
+    if ('usage' in data) return { ...line, usage: AttemptUsage.parse(data.usage) };
+    if ('intent' in data && data.intent) return { ...line, intent: IntentTelemetry.parse(data.intent) };
+    return line;
   });
 }
 

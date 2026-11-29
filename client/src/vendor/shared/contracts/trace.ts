@@ -15,9 +15,27 @@ export const AttemptUsage = z.object({
   cost_usd: z.number().finite().nonnegative().nullable(),
 });
 
+export const IntentTelemetry = z.object({
+  model: z.string(),
+  confidence: z.enum(['low', 'medium', 'high']).optional(),
+  estimatedTokensIn: z.number().optional(),
+  tokensIn: z.number().optional(),
+  tokensOut: z.number().optional(),
+  durationMs: z.number().optional(),
+  failure: z.enum(['configuration', 'provider', 'completion']).optional(),
+  saved: z.boolean().optional(),
+  components: z.array(z.object({
+    kind: z.string(),
+    status: z.enum(['used', 'unavailable', 'partial']).optional(),
+    chars: z.number(),
+  })).optional(),
+});
+export type IntentTelemetry = z.infer<typeof IntentTelemetry>;
+
 /** One persisted log line. Historic traces have no usage metadata. */
 export const RunLogLine = z.object({
   usage: AttemptUsage.optional(),
+  intent: IntentTelemetry.optional(),
   t: z.string(),
   kind: RunEventKind,
   msg: z.string(),
@@ -54,6 +72,7 @@ export const PromptAssembly = z.object({
   repo_map: z.string().nullish(),
   /** PR author's description/body (truncated); null when absent. */
   pr_description: z.string().nullish(),
+  pr_intent: z.string().optional(),
   user: z.string(),
 });
 export type PromptAssembly = z.infer<typeof PromptAssembly>;

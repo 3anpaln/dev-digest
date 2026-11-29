@@ -50,6 +50,7 @@ export function parseUnifiedDiff(raw: string): UnifiedDiff {
       const newLines = hh[4] ? Number(hh[4]) : 1;
       hunk = {
         file: current?.path ?? '',
+        header: line.trimEnd(),
         oldStart: Number(hh[1]),
         oldLines: hh[2] ? Number(hh[2]) : 1,
         newStart,

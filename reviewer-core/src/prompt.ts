@@ -1,4 +1,4 @@
-import type { ChatMessage, PromptAssembly } from '@devdigest/shared';
+import type { ChatMessage, PrIntentRecord, PromptAssembly } from '@devdigest/shared';
 
 /**
  * Prompt assembly + prompt-injection hardening.
@@ -66,10 +66,21 @@ export interface PromptParts {
    * undefined → section omitted.
    */
   prDescription?: string;
+  intent?: Pick<PrIntentRecord, 'summary' | 'in_scope' | 'out_of_scope' | 'confidence'>;
   /** The unified diff / user task (untrusted content). */
   diff: string;
   /** Optional task framing line, e.g. "Review PR #482 '…'". */
   task?: string;
+}
+
+const SCOPE_INSTRUCTIONS =
+  'Return every defensible finding with its true severity. Set intent_scope to out_of_scope only for a concern ' +
+  'clearly covered by an explicit scope exclusion and unrelated to the proposed change. A defect introduced ' +
+  'or made worse by this PR is in scope regardless of the stated objective. Use null when uncertain. ' +
+  'Do not pre-filter or summarize away critical findings.';
+
+export function hasExplicitScope(intent: PromptParts['intent']): boolean {
+  return Boolean(intent && intent.confidence !== 'low' && intent.out_of_scope.length);
 }
 
 export interface AssembledPrompt {
@@ -83,7 +94,7 @@ export interface AssembledPrompt {
  * appended to the system message.
  */
 export function assemblePrompt(parts: PromptParts): AssembledPrompt {
-  const system = `${parts.system}\n\n${INJECTION_GUARD}`;
+  const system = `${parts.system}\n\n${INJECTION_GUARD}` + (hasExplicitScope(parts.intent) ? `\n\n${SCOPE_INSTRUCTIONS}` : '');
 
   const skillsBlock =
     parts.skills && parts.skills.length > 0 ? parts.skills.join('\n\n') : undefined;
@@ -106,6 +117,13 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   if (prDescription) {
     userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
   }
+  const intent = parts.intent && JSON.stringify({
+    summary: parts.intent.summary,
+    in_scope: parts.intent.in_scope,
+    out_of_scope: parts.intent.out_of_scope,
+    confidence: parts.intent.confidence,
+  });
+  if (intent) userSections.push(`## PR intent\n${wrapUntrusted('pr-intent', intent)}`);
   if (skillsBlock) userSections.push(`## Skills / rules\n${skillsBlock}`);
   if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
@@ -134,6 +152,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     callers: parts.callers ?? null,
     repo_map: parts.repoMap ?? null,
     pr_description: prDescription ?? null,
+    ...(intent ? { pr_intent: intent } : {}),
     user,
   };
 

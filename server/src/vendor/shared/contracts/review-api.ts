@@ -57,7 +57,21 @@ export const ReviewRunResponse = z.object({
 export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;
 
 /** Intent persisted for a PR (the Intent plus the pr_id it scopes). */
-export const PrIntentRecord = Intent.extend({ pr_id: z.string() });
+export const IntentSource = z.object({
+  kind: z.enum(['title', 'description', 'changes', 'ticket', 'document']),
+  status: z.enum(['used', 'unavailable', 'partial']),
+  reference: z.string().optional(),
+});
+export type IntentSource = z.infer<typeof IntentSource>;
+
+export const PrIntentRecord = Intent.extend({
+  pr_id: z.string(),
+  confidence: z.enum(['low', 'medium', 'high']),
+  sources: z.array(IntentSource),
+  model: z.string(),
+  classified_at: z.string().datetime(),
+  stale: z.boolean(),
+});
 export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 
 /** Smart-diff response for a PR (the SmartDiff). */

@@ -31,7 +31,10 @@ describe('review skill dispatch persistence', () => {
     const llm = new Provider('openai', {
       structured: status === 'failed' ? {} : { verdict: 'approve', summary: 'Reviewed', score: 100, findings: [] },
     });
-    const container = { runBus, llm: async () => llm, git: new MockGitClient({ diff }) } as unknown as Container;
+    const container = {
+      runBus, llm: async () => llm, git: new MockGitClient({ diff }),
+      intent: { refreshPull: async (pull: PullRow) => pull, resolve: async () => undefined },
+    } as unknown as Container;
     const store = {
       recordSkillDispatch: vi.fn<ReviewRepository['recordSkillDispatch']>(() => dispatchGate),
       insertReview: vi.fn(async () => ({ id: 'review' })),

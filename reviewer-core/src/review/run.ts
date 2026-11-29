@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type {
   Finding,
   LLMProvider,
@@ -7,7 +8,7 @@ import type {
   UnifiedDiff,
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt } from '../prompt.js';
+import { assemblePrompt, hasExplicitScope, type PromptParts } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 
@@ -30,6 +31,13 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 export const DEFAULT_MAP_THRESHOLD_LINES = 400;
 /** Default structured-output reprompt retries (matches REVIEW_MAX_RETRIES). */
 export const DEFAULT_REVIEW_MAX_RETRIES = 2;
+
+const ScopedReviewSchema = ReviewSchema.extend({
+  findings: z.array(ReviewSchema.shape.findings.element.extend({
+    intent_scope: z.enum(['in_scope', 'out_of_scope']).nullish(),
+  })),
+});
+type ScopedReview = z.infer<typeof ScopedReviewSchema>;
 
 export type ReviewStrategy = 'auto' | 'single-pass' | 'map-reduce';
 export type ReviewMode = 'single-pass' | 'map-reduce';
@@ -71,6 +79,7 @@ export interface ReviewInput {
   /** PR author's description/body (untrusted; truncated + delimiter-wrapped in
       the prompt). Empty/undefined → section omitted. */
   prDescription?: string;
+  intent?: PromptParts['intent'];
   /** Task framing line, e.g. "Review PR #482 …". */
   task?: string;
   /** Override the structured-output retry budget. */
@@ -136,6 +145,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     callers: input.callers,
     repoMap: input.repoMap,
     prDescription: input.prDescription,
+    intent: input.intent,
     task: input.task,
   };
 
@@ -155,6 +165,8 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   );
 
   const partials: Review[] = [];
+  const filterScope = hasExplicitScope(input.intent);
+  const outsideScope = new Set<Finding>();
   let tokensIn = 0;
   let tokensOut = 0;
   let costUsd: number | null = 0;
@@ -173,9 +185,9 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     );
     const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
     if (mode === 'single-pass') assembly = a.assembly;
-    const res = await input.llm.completeStructured<Review>({
+    const res = await input.llm.completeStructured<ScopedReview>({
       model: input.model,
-      schema: ReviewSchema,
+      schema: filterScope ? ScopedReviewSchema : ReviewSchema,
       schemaName: 'Review',
       checkCancelled: input.checkCancelled,
       onAttemptDispatch: input.onAttemptDispatch,
@@ -192,6 +204,11 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;
     raws.push(res.raw);
     partials.push(res.data);
+    if (filterScope) {
+      for (const finding of res.data.findings) {
+        if (finding.intent_scope === 'out_of_scope') outsideScope.add(finding);
+      }
+    }
     emit('result', `${chunk.label}: ${res.data.findings.length} candidate finding(s)`);
   }
 
@@ -211,11 +228,32 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   }
   emit('result', `Citation grounding: ${grounding}`);
 
+  // Choose the critical exception only from grounded candidates. Stable tie
+  // handling keeps the first one in review order when confidence is equal.
+  const outOfScope = ground.kept.filter((finding) => outsideScope.has(finding));
+  const criticalSignal = outOfScope.reduce<Finding | undefined>((best, finding) =>
+    finding.severity === 'CRITICAL' && (!best || finding.confidence > best.confidence) ? finding : best,
+  undefined);
+  const kept = ground.kept.filter((finding) => !outsideScope.has(finding) || finding === criticalSignal);
+  const filtered = ground.kept.length - kept.length;
+  if (outOfScope.length) {
+    emit('info', `Intent scope filtered ${filtered} finding(s)${criticalSignal ? ' and retained one critical signal' : ''}`);
+  }
+  const review: Review = {
+    ...merged,
+    ...(outOfScope.length ? {
+      verdict: kept.some((finding) => finding.severity === 'CRITICAL') ? 'request_changes' : kept.length ? 'comment' : 'approve',
+      ...(filtered ? { summary: `${kept.length} finding(s) after applying PR intent scope.` } : {}),
+    } : {}),
+    findings: kept,
+    score: scoreFromFindings(kept),
+  };
+
   // Score is derived from the findings that SURVIVED grounding (not the model's
   // self-reported number, and not the pre-grounding set) so the score, the
   // findings list, and the deterministic event always agree.
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review,
     grounding,
     dropped: ground.dropped,
     mode,

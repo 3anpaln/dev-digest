@@ -8,6 +8,7 @@ import { api, API_BASE } from "../api";
 import { notify } from "../toast";
 import type {
   FindingActionKind,
+  PrIntentRecord,
   PrReviewComment,
   ReviewRecord,
   ReviewRunResponse,
@@ -44,6 +45,29 @@ export function usePrRuns(prId: string | null | undefined) {
     enabled: !!prId,
     refetchInterval: (query) =>
       (query.state.data ?? []).some((r) => r.status === "running") ? 4000 : false,
+  });
+}
+
+// ---- Persisted PR intent ----
+export const prIntentKey = (prId: string | null | undefined) => ["pr-intent", prId] as const;
+
+export function usePrIntent(prId: string, reviewRunning: boolean) {
+  return useQuery({
+    queryKey: prIntentKey(prId),
+    queryFn: () => api.get<PrIntentRecord | null>(`/pulls/${prId}/intent`),
+    refetchInterval: reviewRunning ? 4000 : false,
+  });
+}
+
+export function useRefreshPrIntent(prId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<PrIntentRecord>(`/pulls/${prId}/intent`),
+    onSuccess: async (intent) => {
+      await qc.cancelQueries({ queryKey: prIntentKey(prId) });
+      qc.setQueryData(prIntentKey(prId), intent);
+      void qc.invalidateQueries({ queryKey: ["pull", prId] });
+    },
   });
 }
 
@@ -131,6 +155,7 @@ export function useRunReview() {
       }),
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: prIntentKey(prId) });
     },
   });
 }

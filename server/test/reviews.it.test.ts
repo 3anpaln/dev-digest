@@ -10,7 +10,7 @@ import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
-import type { Review, RunTrace, StructuredRequest } from '@devdigest/shared';
+import type { Intent, Review, RunTrace, StructuredRequest } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -126,6 +126,73 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       },
     });
   }
+
+  it('classifies intent separately, reuses it for review, and refreshes an edited PR', async () => {
+    const { db } = pg.handle;
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const title = 'Limit anonymous requests';
+    const detail = {
+      title,
+      head_sha: 'a'.repeat(40),
+      body: 'Throttle anonymous traffic to protect the public API. Closes #471. [Plan](docs/plan.md)',
+      updated_at: '2026-11-29T09:00:00Z',
+    };
+    const github = new MockGitHubClient({ detail });
+    const git = new MockGitClient({ diff: DIFF, files: { 'docs/plan.md': 'Apply the documented request budget.' } });
+    const classifier = new MockLLMProvider('openrouter', { structured: {
+      summary: 'Protect public endpoints', in_scope: ['Anonymous traffic'], out_of_scope: ['Authentication'],
+    } satisfies Intent });
+    const reviewer = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
+    const app = await buildApp({ config: config(), db, overrides: { github, git, llm: { openrouter: classifier, openai: reviewer } } });
+
+    try {
+      const intentUrl = `/pulls/${pr.id}/intent`;
+      const empty = await app.inject({ url: intentUrl });
+      expect(empty.statusCode).toBe(200);
+      expect(empty.json()).toBeNull();
+      expect(classifier.calls).toHaveLength(0);
+
+      const setting = await app.inject({ method: 'PUT', url: '/settings', payload: {
+        feature_models: { review_intent: { provider: 'openrouter', model: 'test/flash' } },
+      } });
+      expect(setting.statusCode).toBe(200);
+      const agent = await app.inject({ method: 'POST', url: '/agents', payload: {
+        name: 'Intent test reviewer', provider: 'openai', model: 'test/primary', system_prompt: 'Review',
+      } });
+      expect(agent.statusCode).toBe(201);
+      const started = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.json().id } });
+      expect(started.statusCode).toBe(200);
+      expect((await waitForPrRuns(db, pr.id, { expected: 1 }))[0]?.status).toBe('done');
+      const kept = (await app.inject({ url: intentUrl })).json();
+      expect(kept).toMatchObject({ model: 'test/flash', summary: 'Protect public endpoints', stale: false });
+
+      const classify = classifier.calls.filter(({ method }) => method === 'completeStructured');
+      expect(classify).toHaveLength(1);
+      expect(JSON.stringify(classify[0])).toContain('mock issue');
+      expect(JSON.stringify(classify[0])).toContain('Apply the documented request budget.');
+      expect(JSON.stringify(classify[0])).toContain('src/config.ts');
+      expect(JSON.stringify(classify[0])).not.toContain('sk_live_xxx');
+      const review = reviewer.calls.find(({ method }) => method === 'completeStructured');
+      expect(review?.req).toMatchObject({ model: 'test/primary' });
+      expect(JSON.stringify(review)).toContain('Protect public endpoints');
+
+      const foreign = await db.insert(t.workspaces).values({ name: 'Intent isolation' }).returning();
+      const inaccessible = await setupRepoAndPr(db, foreign[0]!.id);
+      expect((await app.inject({ url: `/pulls/${inaccessible.pr.id}/intent` })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'POST', url: `/pulls/${inaccessible.pr.id}/intent` })).statusCode).toBe(404);
+
+      detail.body = '';
+      detail.updated_at = '2026-11-29T10:00:00Z';
+      await db.update(t.pullRequests).set({ body: detail.body }).where(eq(t.pullRequests.id, pr.id));
+      expect((await app.inject({ url: intentUrl })).json().stale).toBe(true);
+      const refreshed = await app.inject({ method: 'POST', url: intentUrl });
+      expect(refreshed.statusCode).toBe(200);
+      expect(refreshed.json()).toMatchObject({ confidence: 'low', stale: false });
+      expect(classifier.calls.filter(({ method }) => method === 'completeStructured')).toHaveLength(2);
+    } finally {
+      await app.close();
+    }
+  });
 
   it('requires a URL preview before saving exactly one disabled skill and its initial version', async () => {
     const fetchMarkdown = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('# Imported contract checks'));

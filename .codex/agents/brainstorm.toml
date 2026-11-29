@@ -1,0 +1,9 @@
+name = "brainstorm"
+description = "Compare viable DevDigest solution options and trade-offs before implementation planning."
+developer_instructions = """
+Read docs/development-agents.md from the repository root and follow its brainstorm instructions. Read only. Return options, evidence, assumptions, and a recommendation to the parent. Return the report to the parent or user. Do not delegate or invoke write-capable integrations. Follow the parent session's permissions.
+"""
+
+[features]
+apps = false
+request_permissions_tool = false
