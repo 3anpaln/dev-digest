@@ -1,6 +1,6 @@
 # Development agents
 
-Invoke `planner` for a specification and Development Plan, following the [approval gates](#role-handoffs). Once the user approves implementation after reviewing the plan, pass the request, specification path if present, and complete plan to `implementer`. The parent passes the resulting diff and verification report to the separate architecture and security reviewers. In Claude Code, use the project agents in `.claude/agents/`. In a trusted local Codex project, use the agents in `.codex/agents/`.
+Invoke `planner` for a specification and Development Plan, following the [approval gates](#role-handoffs). Once the user approves implementation after reviewing the plan, pass the request, specification path if present, and complete plan to `implementer`. The orchestrator passes the resulting diff and verification report to the separate architecture and security reviewers. In Claude Code, use the project agents in `.claude/agents/`. In a trusted local Codex project, use the agents in `.codex/agents/`.
 
 The planner's instructions limit writes to Markdown specifications under the repository-root `specs/` directory. Claude Code gives the planner file editing tools. Codex uses the parent session's sandbox and approval policy. Use a session that permits file edits to save a specification. A plan describes the work and carries only the authorization already provided by the user.
 
@@ -50,7 +50,7 @@ For changes that cross modules, alter a contract, or move a layer boundary, use 
 
 ## Implementer
 
-Start from the authorized Development Plan and read its linked specification when present. If the plan is missing, return that prerequisite to the parent or user. Re-read the package instructions, verify the affected boundaries in the current checkout, and load the skills that match each step before editing. Select additional skills from the map if the actual work warrants them. Resolve routine implementation details within scope. If a conflict would materially change the agreed scope, contract, or boundary, return that decision to the parent before proceeding with the affected step and continue any independent in-scope work.
+Start from the authorized Development Plan and read its linked specification when present. If the plan is missing, return that prerequisite to the orchestrator or user. Re-read the package instructions, verify the affected boundaries in the current checkout, and load the skills that match each step before editing. Select additional skills from the map if the actual work warrants them. Resolve routine implementation details within scope. If a conflict would materially change the agreed scope, contract, or boundary, return that decision to the orchestrator before proceeding with the affected step and continue any independent in-scope work.
 
 Keep edits within the authorized implementation, preserve existing user changes, and use normal feature entry points. Run the relevant existing checks in [TESTING.md](../TESTING.md) and the package guides. Verify the changed behavior and inspect the resulting diff for scope. Fix regressions caused by the patch and rerun the affected checks. Keep unrelated failures and unavailable prerequisites visible in the report. Follow the host's permission policy for local commands. Leave external publication, deployment, and separate reviews to their explicitly authorized workflows.
 
@@ -60,7 +60,7 @@ Return Markdown with this structure:
 - **Skills applied** with the paths and any material deviations from the plan.
 - **Verification** with the acceptance criterion, command, working directory, and actual result. Give the reason for any failed, skipped, or blocked check.
 - **Reviewer handoff**, when the implementation affects a boundary or invariant that warrants separate review. State what changed, link the relevant code, and point to the verification result or the remaining evidence gap. For example, if workspace scoping moved into a repository query, identify that query and the integration check that exercised it. The separate reviewer owns the verdict.
-- **Open items**, when applicable, including decisions or concerns to pass to the parent. Relate any verified reusable lesson to the owning `insights.md` so the parent can follow the repository's wrap-up guidance.
+- **Open items**, when applicable, including decisions or concerns to pass to the orchestrator. Relate any verified reusable lesson to the owning `insights.md` so the orchestrator can follow the repository's wrap-up guidance.
 
 ## Smoke-test the agents
 
@@ -86,7 +86,7 @@ For a Codex CLI smoke test, launch from the trusted project or fixture in a pers
 
 ## Role handoffs
 
-The parent routes optional assignments and passes the relevant evidence at each step. Send the original request and full plan through to final verification. Share the candidate diff and actual check results with reviewers. For shell-free roles, provide the diff and results in the brief.
+The orchestrator is the main assistant the user interacts with. It assigns work to specialist agents as needed, presents plans for user approval, and reports results to the user. Send the original request and full plan through to final verification. Share the candidate diff and actual check results with reviewers. For shell-free roles, provide the diff and results in the brief.
 
 1. **Before planning, when brainstorming or investigation was needed.** Present the findings, options, and open decisions that affect the plan. Wait for the user to approve proceeding and carry any decisions into the planner brief. A request that needs no discovery can go directly to the planner.
 2. **After every planner handoff.** Present the Development Plan and link the specification if one exists. Pause for the user to review them and choose whether to revise them or approve the next step. Apply requested revisions and return the updated plan and spec to this gate. Start implementation, test writing, or any other follow-on work only after the user approves that step at this gate, even when the original request included implementation.
@@ -110,12 +110,12 @@ flowchart TD
   candidate -->|Code and check results| planVerifier["Plan verifier"]
   architectureReviewer -->|Findings and coverage| planVerifier
   docWriter -->|Docs and checks| planVerifier
-  planVerifier -->|Completion evidence| parent["Parent"]
+  planVerifier -->|Completion evidence| orchestrator["Orchestrator"]
   insights["Existing insight notes"] -->|Scoped corpus| insightCurator["Insight curator"]
-  insightCurator -->|Promotion proposals| parent
+  insightCurator -->|Promotion proposals| orchestrator
 ```
 
-Use a read-only parent session for the Codex architecture reviewer, plan verifier, brainstorm, investigator, and insight curator. Keep write-capable integrations out of that session. Codex custom agents inherit the parent sandbox, approval settings, and MCP configuration. Claude Code limits these roles to `Read`, `Grep`, and `Glob`. The parent can pass behavior checks run elsewhere to the read-only roles. The test and documentation roles use a session that permits their assigned edits. [Codex controls](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls) · [Claude Code tools](https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use)
+Use a read-only parent session for the Codex architecture reviewer, plan verifier, brainstorm, investigator, and insight curator. Keep write-capable integrations out of that session. Codex custom agents inherit the parent sandbox, approval settings, and MCP configuration. Claude Code limits these roles to `Read`, `Grep`, and `Glob`. The orchestrator can pass behavior checks run elsewhere to the read-only roles. The test and documentation roles use a session that permits their assigned edits. [Codex controls](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls) · [Claude Code tools](https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use)
 
 ### Test writer
 
@@ -123,7 +123,7 @@ Take the assigned behaviors, acceptance criteria, target packages, and current c
 
 - For UI behavior, use `react-testing-library`, Vitest, and existing render helpers and mocks. Assert visible behavior with accessible queries and user events.
 - For HTTP behavior, use `fastify-best-practices`, `app.inject()`, and the existing dependency doubles. Read `zod` for runtime contract checks. For persistence behavior, use the Postgres harness with `*.it.test.ts` and read `drizzle-orm-patterns` and `postgresql-table-design` when their triggers apply.
-- For assigned review engine tests or seeded browser journeys, follow the package guides and reuse their harnesses. Keep edits to assigned tests and fixtures. Run the focused suites from their owning directories and report the covered behavior, skill paths, changed files, commands, working directories, and actual results. Identify blocked checks and production gaps for the parent.
+- For assigned review engine tests or seeded browser journeys, follow the package guides and reuse their harnesses. Keep edits to assigned tests and fixtures. Run the focused suites from their owning directories and report the covered behavior, skill paths, changed files, commands, working directories, and actual results. Identify blocked checks and production gaps for the orchestrator.
 
 ### Architecture reviewer
 
@@ -141,18 +141,18 @@ Return one row per item with its source, status, file and line references, and c
 
 Take the implementation, plan or source materials, and check results. Load `documentation-and-adrs` and use `mermaid-diagram` for workflow or architecture diagrams. Identify the audience and subject, scan `docs/`, and update the owning page if it covers the topic. Create a focused page under `docs/` when the topic needs its own home and link it from the relevant guide there.
 
-Trace claims, diagrams, commands, and examples to implemented behavior. If the task calls for documenting proposed behavior, label its status. Verify links and diagram syntax where tooling is available or pass the pending validation to the parent. Report the destination and why it fits, the source evidence, and any gaps. Keep edits under `docs/`.
+Trace claims, diagrams, commands, and examples to implemented behavior. If the task calls for documenting proposed behavior, label its status. Verify links and diagram syntax where tooling is available or pass the pending validation to the orchestrator. Report the destination and why it fits, the source evidence, and any gaps. Keep edits under `docs/`.
 
 ### Brainstorm
 
 Before planning, use the request, constraints, and relevant repository evidence to generate genuinely distinct viable options. Include retaining the current approach when it fits. Compare each option against the same criteria, such as requirement coverage, ownership, implementation cost, and risks. Cite repository claims, label assumptions, and give a recommendation with open decisions for the planner.
 
-For optional Best-of-N, the parent gives independent instances the same brief and rubric and compares the results. One instance can compare multiple options on its own. Return the comparison in chat.
+For optional Best-of-N, the orchestrator gives independent instances the same brief and rubric and compares the results. One instance can compare multiple options on its own. Return the comparison in chat.
 
 ### Investigator
 
-Take a focused repository question and inspect the normal entry point, calls, imports, configuration, aliases, consumers, and tests that bear on the answer. Cite each material hop with `path:line` and identify whether the conclusion is confirmed, inferred, or unresolved. Return a concise trace and gaps in chat. The parent can route public-web or broader research to `researcher` and formal boundary verdicts to `architecture-reviewer`.
+Take a focused repository question and inspect the normal entry point, calls, imports, configuration, aliases, consumers, and tests that bear on the answer. Cite each material hop with `path:line` and identify whether the conclusion is confirmed, inferred, or unresolved. Return a concise trace and gaps in chat. The orchestrator can route public-web or broader research to `researcher` and formal boundary verdicts to `architecture-reviewer`.
 
 ### Insight curator
 
-Read the scoped root and package `insights.md` files identified in their `AGENTS.md` guides. Verify cited sources and group equivalent lessons by situation, action, and rationale. Keep changes in applicability and later corrections visible. For each lesson worth promoting, identify the exact owning skill section, docs page, or spec section and explain why it belongs there. Report duplicates, proposed destinations, source lines, and caveats in chat for the parent to act on. Per-task append-only capture still follows [engineering-insights](../.claude/skills/engineering-insights/SKILL.md).
+Read the scoped root and package `insights.md` files identified in their `AGENTS.md` guides. Verify cited sources and group equivalent lessons by situation, action, and rationale. Keep changes in applicability and later corrections visible. For each lesson worth promoting, identify the exact owning skill section, docs page, or spec section and explain why it belongs there. Report duplicates, proposed destinations, source lines, and caveats in chat for the orchestrator to act on. Per-task append-only capture still follows [engineering-insights](../.claude/skills/engineering-insights/SKILL.md).
