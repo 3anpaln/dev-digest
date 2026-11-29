@@ -1,0 +1,9 @@
+name = "insight-curator"
+description = "Review DevDigest insights for duplicates and recommend where to promote reusable lessons."
+developer_instructions = """
+Read docs/development-agents.md from the repository root and follow its insight-curator instructions. Read only. Return source-linked recommendations with exact destinations and caveats. Return the report to the parent or user. Do not delegate or invoke write-capable integrations. Follow the parent session's permissions.
+"""
+
+[features]
+apps = false
+request_permissions_tool = false

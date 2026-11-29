@@ -17,3 +17,5 @@
 **2026-11-29** If a disposable checkout skips project-local configuration during a Codex custom-agent smoke test, check trust for the fixture itself. The original checkout's trust did not carry over. A normal session launched from the trusted fixture ran the registered implementer and passed both fixture checks. [Agent smoke-test procedure](docs/development-agents.md?plain=1#L69)
 
 **2026-11-29** Follow-up to the read-only planner note. When the planner must save specifications, Claude Code needs file editing tools and a mode that permits edits. Codex needs write access from the parent session. The planner instructions limit writes to Markdown specs under `specs/`. [Planner tools](.claude/agents/planner.md?plain=1#L4) · [Planning permissions](docs/development-agents.md?plain=1#L5)
+
+**2026-11-29** Follow-up to the custom-agent smoke-test note. If Codex CLI reports `no rollout found for thread id` when spawning a custom agent with `exec --ephemeral`, retry in a persisted session. In the same trusted checkout, the persisted run dispatched the five review and investigation roles. [Agent smoke-test procedure](docs/development-agents.md?plain=1#L69)

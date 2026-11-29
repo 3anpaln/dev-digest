@@ -2,4 +2,13 @@
 
 See the [shared DevDigest agent map](../../.claude/agents/README.md) for responsibilities, permissions, models, inputs, outputs, and rule sources.
 
-Codex definitions in this directory are [researcher](researcher.toml), [planner](planner.toml), and [implementer](implementer.toml).
+- [researcher](researcher.toml)
+- [planner](planner.toml)
+- [implementer](implementer.toml)
+- [test-writer](test-writer.toml)
+- [architecture-reviewer](architecture-reviewer.toml)
+- [plan-verifier](plan-verifier.toml)
+- [doc-writer](doc-writer.toml)
+- [brainstorm](brainstorm.toml)
+- [investigator](investigator.toml)
+- [insight-curator](insight-curator.toml)
