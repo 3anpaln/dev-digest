@@ -27,6 +27,7 @@ export function FindingCard({
   f,
   focused,
   defaultExpanded,
+  inline,
   onAction,
   pending,
   repoFullName,
@@ -35,6 +36,7 @@ export function FindingCard({
   f: FindingRecord;
   focused?: boolean;
   defaultExpanded?: boolean;
+  inline?: boolean;
   onAction?: (action: FindingActionKind, reply?: string) => void;
   pending?: boolean;
   repoFullName?: string | null;
@@ -50,29 +52,37 @@ export function FindingCard({
   const accepted = !!f.accepted_at;
   const dismissed = !!f.dismissed_at;
   const muted = accepted || dismissed;
+  const Header = inline ? "button" : "div";
 
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
-      <div onClick={() => setExpanded((e) => !e)} style={s.header}>
-        <div style={s.badgeWrap}>
-          <SeverityBadge severity={f.severity as Severity} compact />
-        </div>
-        <div style={s.headerMain}>
-          <div style={s.titleRow}>
+      <Header
+        type={inline ? "button" : undefined}
+        aria-expanded={inline ? expanded : undefined}
+        onClick={() => setExpanded((e) => !e)}
+        style={inline ? { ...s.header, ...s.inlineHeader } : s.header}
+      >
+        <span style={s.badgeWrap}>
+          <SeverityBadge severity={f.severity as Severity} compact={!inline} />
+        </span>
+        <span style={s.headerMain}>
+          <span style={s.titleRow}>
             <span style={s.title(muted, dismissed)}>{f.title}</span>
             <CategoryTag category={f.category as Category} />
             {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
             {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
-          </div>
-          <div style={s.metaRow}>
-            <MonoLink href={fileHref}>
-              {f.file}:{lineLabel(f)}
-            </MonoLink>
+          </span>
+          <span style={s.metaRow}>
+            {inline ? (
+              <span className="mono" style={s.lineReference}>{t("smartDiff.lineReference", { line: lineLabel(f) })}</span>
+            ) : (
+              <MonoLink href={fileHref}>{f.file}:{lineLabel(f)}</MonoLink>
+            )}
             <ConfidenceNum value={f.confidence} />
-          </div>
-        </div>
-        <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
-      </div>
+          </span>
+        </span>
+        <Icon.ChevronDown size={16} style={s.chevron(expanded)} aria-hidden />
+      </Header>
 
       {expanded && (
         <div style={s.body}>

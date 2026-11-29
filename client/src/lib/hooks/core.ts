@@ -6,7 +6,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import type { FindingPreview } from "@devdigest/shared";
+import type { FindingPreview, SmartDiffResponse } from "@devdigest/shared";
 import type {
   Settings,
   SettingsUpdate,
@@ -109,6 +109,14 @@ export function usePulls(repoId: string | null | undefined) {
     // open, and whenever the window regains focus.
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
+  });
+}
+
+export function useSmartDiff(prId: string | null, revision: string) {
+  return useQuery({
+    queryKey: ["smart-diff", prId, revision],
+    queryFn: () => api.get<SmartDiffResponse>(`/pulls/${prId}/smart-diff`),
+    enabled: !!prId,
   });
 }
 

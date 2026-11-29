@@ -1,0 +1,120 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.order {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+
+.order button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.order button:hover,
+.order button[aria-pressed="true"] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.order button[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.groups,
+.group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: start;
+}
+
+.groupHeader:hover {
+  background: var(--bg-hover);
+}
+
+.chevron {
+  color: var(--text-muted);
+}
+
+.groupHeader[aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.roleMarker {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+
+.roleMarker[data-role="core"] { background: var(--accent); }
+.roleMarker[data-role="tests"] { background: var(--code-add-text); }
+.roleMarker[data-role="wiring"] { background: var(--warn); }
+.roleMarker[data-role="docs"] { background: var(--accent-text); }
+
+.roleLabel {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.findingCount,
+.fileCount,
+.notice {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.findingCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.findingCount::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--crit);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+}

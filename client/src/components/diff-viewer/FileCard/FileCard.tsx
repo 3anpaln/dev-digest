@@ -5,13 +5,16 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
+import type { FindingRecord } from "@devdigest/shared";
 import type { PrFile } from "@/lib/types";
 import { AUTO_EXPAND_MAX_LINES } from "../constants";
 import { parsePatch, type Line } from "../helpers";
 import {
   buildThreads,
   keysForLine,
+  lineKey,
   partitionThreads,
+  cs,
   type CommentThread,
   type DiffCommentApi,
 } from "../comments";
@@ -30,12 +33,20 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting }: { file: PrFile; commenting?: DiffCommentApi }) {
-  const t = useTranslations("shell");
+export function FileCard({ file, commenting, findings, renderFinding }: {
+  file: PrFile;
+  commenting?: DiffCommentApi;
+  findings?: FindingRecord[];
+  renderFinding?: (finding: FindingRecord) => React.ReactNode;
+}) {
+  const t = useTranslations();
   const [open, setOpen] = React.useState(
     (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
-  const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+  const { lines, renderedKeys } = React.useMemo(() => {
+    const lines = parsePatch(file.patch);
+    return { lines, renderedKeys: new Set(lines.flatMap(keysForLine)) };
+  }, [file.patch]);
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -43,10 +54,21 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
   const { matched, outdated } = React.useMemo(() => {
     if (!comments) return { matched: new Map<string, CommentThread[]>(), outdated: [] };
     const fileThreads = buildThreads(comments.filter((c) => c.path === file.path));
-    const renderedKeys = new Set<string>();
-    for (const ln of lines) for (const k of keysForLine(ln)) renderedKeys.add(k);
     return partitionThreads(fileThreads, renderedKeys);
-  }, [comments, file.path, lines]);
+  }, [comments, file.path, renderedKeys]);
+
+  const findingsByLine = new Map<string, FindingRecord[]>();
+  const unanchoredFindings: FindingRecord[] = [];
+  for (const finding of findings ?? []) {
+    const key = lineKey("RIGHT", finding.start_line);
+    if (key && renderedKeys.has(key)) {
+      const group = findingsByLine.get(key) ?? [];
+      group.push(finding);
+      findingsByLine.set(key, group);
+    } else {
+      unanchoredFindings.push(finding);
+    }
+  }
 
   const commentCount = commenting
     ? commenting.comments.filter((c) => c.path === file.path).length
@@ -54,11 +76,14 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
 
   return (
     <div style={s.fileCard}>
-      <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
-        <Icon.ChevronRight size={13} style={chevronFor(open)} />
-        <Icon.FileText size={14} style={s.fileIcon} />
-        <span className="mono" style={s.filePath}>
-          {file.path}
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
+        <Icon.ChevronRight size={13} style={chevronFor(open)} aria-hidden />
+        <Icon.FileText size={14} style={s.fileIcon} aria-hidden />
+        <span style={s.fileIdentity}>
+          <span className="mono" style={s.filePath} title={file.path}>{file.path}</span>
+          {!!findings?.length && (
+            <span role="img" aria-label={t("prReview.smartDiff.fileHasFindings")} title={t("prReview.smartDiff.fileHasFindings")} style={s.findingDot} />
+          )}
         </span>
         <span className="mono tnum" style={s.fileStat}>
           <span style={s.addText}>+{file.additions}</span>{" "}
@@ -72,21 +97,32 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
             {commentCount}
           </span>
         )}
-      </div>
+      </button>
       {open && (
         <div style={s.fileBody}>
           {lines.length === 0 ? (
-            <div style={s.noDiff}>{t("diffViewer.noDiffText")}</div>
+            <div style={s.noDiff}>{t("shell.diffViewer.noDiffText")}</div>
           ) : (
-            lines.map((ln, i) => (
-              <CodeLine
-                key={i}
-                ln={ln}
-                path={file.path}
-                threads={threadsForLine(ln, matched)}
-                commenting={commenting}
-              />
-            ))
+            lines.map((ln, i) => {
+              const key = lineKey("RIGHT", ln.newNo);
+              return (
+                <CodeLine
+                  key={i}
+                  ln={ln}
+                  path={file.path}
+                  threads={threadsForLine(ln, matched)}
+                  commenting={commenting}
+                  findings={key ? findingsByLine.get(key) : undefined}
+                  renderFinding={renderFinding}
+                />
+              );
+            })
+          )}
+          {unanchoredFindings.length > 0 && renderFinding && (
+            <div style={cs.outdatedWrap}>
+              <div style={cs.outdatedTitle}>{t("prReview.smartDiff.findingsOutsidePatch")}</div>
+              {unanchoredFindings.map(renderFinding)}
+            </div>
           )}
           {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
         </div>

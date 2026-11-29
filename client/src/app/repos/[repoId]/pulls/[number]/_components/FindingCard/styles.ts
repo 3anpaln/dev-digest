@@ -24,6 +24,15 @@ export const s = {
     padding: "14px 16px",
     cursor: "pointer",
   } satisfies CSSProperties,
+  inlineHeader: {
+    width: "100%",
+    border: 0,
+    background: "transparent",
+    textAlign: "start",
+    flexWrap: "wrap",
+    outlineOffset: -2,
+  } satisfies CSSProperties,
+  lineReference: { fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
   badgeWrap: { paddingTop: 1 } satisfies CSSProperties,
   headerMain: { flex: 1, minWidth: 0 } satisfies CSSProperties,
   titleRow: {
@@ -47,6 +56,7 @@ export const s = {
   metaRow: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 12,
     marginTop: 5,
   } satisfies CSSProperties,

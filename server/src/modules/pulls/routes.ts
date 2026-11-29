@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { PrCommentInput, type FindingPreview, type PrListItem, PrDetail, PrIntentRecord, type GitHubClient, type PrReviewComment } from '@devdigest/shared';
+import { PrCommentInput, type FindingPreview, type PrListItem, PrDetail, PrIntentRecord, SmartDiffResponse, type GitHubClient, type PrReviewComment } from '@devdigest/shared';
 import { findingSummariesForPulls } from './finding-previews.js';
 import { reviewCostsForPulls } from './latest-run.js';
 import { readPullSnapshot, savePullSnapshot } from './snapshot.js';
+import { buildSmartDiff } from './smart-diff.js';
 import * as t from '../../db/schema.js';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
@@ -191,13 +192,12 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
     return summaries.get(id)?.preview ?? [];
   });
 
-  app.get('/pulls/:id', { schema: { params: IdParams } }, async (req): Promise<PrDetail> => {
-    const { workspaceId } = await getContext(container, req);
+  async function loadPullDetail(workspaceId: string, prId: string): Promise<PrDetail> {
     const [pr] = await container.db
       .select()
       .from(t.pullRequests)
       .where(
-        and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, req.params.id)),
+        and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, prId)),
       );
     if (!pr) throw new NotFoundError('Pull request not found');
     const [repo] = await container.db
@@ -219,6 +219,25 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
     const snapshot = await readPullSnapshot(container.db, workspaceId, pr.id);
     if (!snapshot) throw new NotFoundError('Pull request not found');
     return snapshot;
+  }
+
+  app.get('/pulls/:id', { schema: { params: IdParams } }, async (req): Promise<PrDetail> => {
+    const { workspaceId } = await getContext(container, req);
+    return loadPullDetail(workspaceId, req.params.id);
+  });
+
+  app.get('/pulls/:id/smart-diff', {
+    schema: { params: IdParams, response: { 200: SmartDiffResponse } },
+  }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    const { id } = req.params;
+    const snapshot = await readPullSnapshot(container.db, workspaceId, id);
+    if (!snapshot) throw new NotFoundError('Pull request not found');
+
+    // The studio fetches PR detail first. A direct call can populate an empty snapshot.
+    const detail = snapshot.files.length > 0 ? snapshot : await loadPullDetail(workspaceId, id);
+    const reviews = await container.reviewRepo.reviewsForPull(workspaceId, id);
+    return buildSmartDiff(detail, reviews.flatMap(({ findings }) => findings));
   });
 
   // ---- Inline review comments (Files changed tab) -------------------------
