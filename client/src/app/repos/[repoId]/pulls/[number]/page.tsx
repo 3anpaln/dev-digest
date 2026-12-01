@@ -169,9 +169,12 @@ export default function PRDetailPage() {
 
         {tab === "diff" && (
           <DiffTab
+            key={prId}
             prId={prId}
             filesCount={pr.files_count}
             files={pr.files}
+            findings={allFindings}
+            revision={[pr.head_sha, pr.updated_at].join(":")}
             canComment={pr.status === "open"}
           />
         )}

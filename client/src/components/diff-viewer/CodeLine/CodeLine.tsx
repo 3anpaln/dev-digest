@@ -3,6 +3,8 @@
 "use client";
 
 import React from "react";
+import { SeverityBadge } from "@devdigest/ui";
+import type { FindingRecord } from "@devdigest/shared";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
 import { s, lineRowFor, lineSignFor } from "../styles";
@@ -14,11 +16,15 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  findings,
+  renderFinding,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  findings?: FindingRecord[];
+  renderFinding?: (finding: FindingRecord) => React.ReactNode;
 }) {
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
@@ -62,7 +68,16 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {!!findings?.length && (
+          <span style={s.lineSeverities}>
+            {[...new Set(findings.map((finding) => finding.severity))].map((severity) => (
+              <SeverityBadge key={severity} severity={severity} />
+            ))}
+          </span>
+        )}
       </div>
+
+      {!!findings?.length && renderFinding && <div style={cs.thread}>{findings.map(renderFinding)}</div>}
 
       {commenting &&
         commenting.showComments &&

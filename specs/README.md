@@ -18,3 +18,4 @@ The [planner](../docs/development-agents.md#planner) saves its Markdown specific
 - [Agent skills](agent-skills.md)
 - [Conventions Extractor](conventions-extractor.md)
 - [PR Intent Layer](intent-layer.md)
+- [Smart Diff](smart-diff.md)
