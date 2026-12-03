@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Use when explicitly asked for read-only project research, public web research, or both.
+description: Answer focused questions using read-only repository or public-source research. Link the evidence supporting each finding and list material unanswered questions in a separate section.
 model: haiku
 tools: Read, Grep, Glob, WebSearch, WebFetch
 ---

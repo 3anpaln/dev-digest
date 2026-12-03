@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Intent, type IntentTelemetry, type PrIntentRecord, type UnifiedDiff } from '@devdigest/shared';
 import { wrapUntrusted } from '@devdigest/reviewer-core';
 import type { Container } from '../../platform/container.js';
@@ -7,6 +7,7 @@ import { withTimeout } from '../../platform/resilience.js';
 import type { repos } from '../../db/schema.js';
 import type { PullRow } from '../reviews/repository.js';
 import { loadDiff } from '../reviews/diff-loader.js';
+import { UsageCollector, type UsageStage } from '../reviews/model-usage.js';
 import { defaultFeatureModel, resolveFeatureModel } from '../settings/feature-models.js';
 import { savePullSnapshot } from './snapshot.js';
 import { collectIntentEvidence } from './intent-sources.js';
@@ -14,7 +15,7 @@ import { collectIntentEvidence } from './intent-sources.js';
 type Repo = typeof repos.$inferSelect;
 type Report = (message: string, data?: IntentTelemetry) => void;
 type Demand = () => boolean;
-type Classification = { result: Promise<PrIntentRecord>; demand: Demand[] };
+type Classification = { result: Promise<PrIntentRecord>; demand: Demand[]; usage: () => UsageStage };
 
 const SYSTEM = [
   'Classify this pull request’s motivation and scope. Return a short summary of why it exists, in_scope items, and explicit out_of_scope items.',
@@ -61,7 +62,9 @@ export class IntentService {
 
   async resolve(
     pull: PullRow, repo: Repo, diff: UnifiedDiff, report: Report,
-    { force = false, isNeeded = () => true }: { force?: boolean; isNeeded?: Demand } = {},
+    { force = false, isNeeded = () => true, onUsage }: {
+      force?: boolean; isNeeded?: Demand; onUsage?: (usage: UsageStage) => void;
+    } = {},
   ): Promise<PrIntentRecord> {
     const choice = await resolveFeatureModel(this.container, pull.workspaceId, 'review_intent');
     // The picker writes OpenRouter choices. Ignore older non-OpenRouter overrides.
@@ -71,18 +74,19 @@ export class IntentService {
     if (pending) {
       report('Waiting for shared PR intent classification', { model });
       pending.demand.push(isNeeded);
-      return pending.result;
+      return pending.result.finally(() => onUsage?.(pending.usage()));
     }
     if (!force) {
       const saved = await this.readSaved(pull);
       if (saved && !saved.stale && saved.model === model) {
         report('Reusing saved PR intent', { model, confidence: saved.confidence });
+        onUsage?.(new UsageCollector(model).finish('cached'));
         return saved;
       }
       const concurrent = this.inFlight.get(key);
       if (concurrent) {
         concurrent.demand.push(isNeeded);
-        return concurrent.result;
+        return concurrent.result.finally(() => onUsage?.(concurrent.usage()));
       }
     }
 
@@ -91,12 +95,21 @@ export class IntentService {
     const checkCancelled = () => {
       if (!demand.some((needed) => needed())) throw cancelled;
     };
-    const result = this.classify(pull, repo, diff, model, report, checkCancelled, cancelled);
-    this.inFlight.set(key, { result, demand });
+    const usageId = randomUUID();
+    const collector = new UsageCollector(model);
+    let outcome: UsageStage['outcome'] = 'failed';
+    const result = this.classify(pull, repo, diff, model, report, checkCancelled, cancelled, collector)
+      .then((value) => {
+        outcome = 'succeeded';
+        return value;
+      });
+    const usage = () => collector.finish(outcome, usageId);
+    this.inFlight.set(key, { result, demand, usage });
     try {
       return await result;
     } finally {
       this.inFlight.delete(key);
+      onUsage?.(usage());
     }
   }
 
@@ -112,7 +125,7 @@ export class IntentService {
 
   private async classify(
     pull: PullRow, repo: Repo, diff: UnifiedDiff, model: string, report: Report,
-    checkCancelled: () => void, cancelled: Error,
+    checkCancelled: () => void, cancelled: Error, usage: UsageCollector,
   ): Promise<PrIntentRecord> {
     checkCancelled();
     const start = new Date();
@@ -156,6 +169,7 @@ export class IntentService {
       maxTokens: 1_000,
       timeoutMs: 10_000,
       checkCancelled,
+      onAttemptUsage: usage.record,
     }).then((result) => ({ ...result, data: Intent.parse(result.data) })).catch((err: unknown) => {
       if (err === cancelled) throw err;
       report('PR intent classification failed', { model, failure: 'completion', durationMs: Date.now() - start.getTime() });

@@ -106,7 +106,9 @@ export class AnthropicProvider implements LLMProvider {
     let tokensIn = 0;
     let tokensOut = 0;
     let lastRaw = '';
-    const costs = new AttemptCosts(req.model, estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch);
+    const costs = new AttemptCosts(
+      req.model, estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch, req.onAttemptUsage,
+    );
     const options = { timeout: req.timeoutMs ?? DEFAULT_TIMEOUT, beforeAttempt: costs.beforeAttempt };
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
@@ -129,6 +131,7 @@ export class AnthropicProvider implements LLMProvider {
           }, options),
           options.timeout,
         ).catch(costs.failed),
+        { onRetry: () => costs.retry('transport') },
       );
       const usage = res.usage;
       if (usage == null) {
@@ -137,21 +140,22 @@ export class AnthropicProvider implements LLMProvider {
           attempt,
         });
       }
-      costs.response(
-        (usage as { cost?: number } | null)?.cost,
-        usage?.input_tokens,
-        usage?.output_tokens,
-      );
       tokensIn += usage?.input_tokens ?? 0;
       tokensOut += usage?.output_tokens ?? 0;
-      if (req.rejectTruncated && res.stop_reason === 'max_tokens') throw new ResponseTokenLimitError();
 
       const toolUse = res.content.find(
         (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use',
       );
       lastRaw = toolUse ? JSON.stringify(toolUse.input) : '';
 
+      const truncated = res.stop_reason === 'max_tokens';
       const parsed = parseWithRepair(req.schema, lastRaw);
+      costs.response(
+        (usage as { cost?: number } | null)?.cost,
+        truncated ? 'output_limit' : parsed.ok ? 'succeeded' : 'invalid_output',
+        usage?.input_tokens, usage?.output_tokens,
+      );
+      if (req.rejectTruncated && truncated) throw new ResponseTokenLimitError();
       if (parsed.ok) {
         return {
           data: parsed.data,
@@ -163,6 +167,7 @@ export class AnthropicProvider implements LLMProvider {
           attempts: attempt,
         };
       }
+      costs.retry('structured_output');
       messages.push({ role: 'assistant', content: res.content });
       messages.push({
         role: 'user',

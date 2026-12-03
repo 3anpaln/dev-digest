@@ -1,0 +1,42 @@
+name: DevDigest MCP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'devdigest-mcp/**'
+      - '.github/workflows/devdigest-mcp.yml'
+  pull_request:
+    paths:
+      - 'devdigest-mcp/**'
+      - '.github/workflows/devdigest-mcp.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devdigest-mcp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: devdigest-mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: devdigest-mcp/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: devdigest-mcp/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test

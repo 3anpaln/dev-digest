@@ -75,7 +75,9 @@ export class OpenRouterProvider implements LLMProvider {
     const messages = [...req.messages];
     let tokensIn = 0;
     let tokensOut = 0;
-    const costs = new AttemptCosts(req.model, this.estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch);
+    const costs = new AttemptCosts(
+      req.model, this.estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch, req.onAttemptUsage,
+    );
     const options = { timeout: req.timeoutMs ?? this.client.timeout, beforeAttempt: costs.beforeAttempt };
     let lastRaw = '';
 
@@ -96,22 +98,27 @@ export class OpenRouterProvider implements LLMProvider {
         // cost (USD) in `usage.cost`, instead of estimating from a price book.
         ...(this.id === 'openrouter' ? { usage: { include: true } } : {}),
       }, options).catch(costs.failed);
-      costs.response(
-        (res.usage as { cost?: number } | null)?.cost,
-        res.usage?.prompt_tokens,
-        res.usage?.completion_tokens,
-      );
 
       // OpenRouter can return HTTP 200 with no `choices` (an upstream provider
       // error / moderation / free-tier limit in the body) — surface it.
       const choice = res.choices?.[0];
       if (!choice) {
+        costs.response(
+          (res.usage as { cost?: number } | null)?.cost, 'provider_error',
+          res.usage?.prompt_tokens, res.usage?.completion_tokens,
+        );
         throw new Error(`OpenRouter returned no choices for ${req.schemaName}`);
       }
       lastRaw = choice.message?.content ?? '';
       tokensIn += res.usage?.prompt_tokens ?? 0;
       tokensOut += res.usage?.completion_tokens ?? 0;
+      const truncated = choice?.finish_reason === 'length';
       const parsed = parseWithRepair(req.schema, lastRaw);
+      costs.response(
+        (res.usage as { cost?: number } | null)?.cost,
+        truncated ? 'output_limit' : parsed.ok ? 'succeeded' : 'invalid_output',
+        res.usage?.prompt_tokens, res.usage?.completion_tokens,
+      );
       if (parsed.ok) {
         return {
           data: parsed.data,
@@ -123,6 +130,7 @@ export class OpenRouterProvider implements LLMProvider {
           attempts: attempt,
         };
       }
+      costs.retry('structured_output');
       messages.push({ role: 'assistant', content: lastRaw });
       messages.push({ role: 'user', content: parsed.repromptMessage });
     }

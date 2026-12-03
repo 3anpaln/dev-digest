@@ -8,6 +8,7 @@ import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './reposit
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
+import { reviewUsage, UsageCollector, type UsageStage } from './model-usage.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -113,9 +114,13 @@ export class ReviewRunExecutor {
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
     const intentNeeded = () => jobs.some(({ runId }) => !this.container.runBus.isComplete(runId));
+    let intentUsage: UsageStage | undefined;
     const intent = intentNeeded()
       ? await this.container.intent.resolve(
-        pull, repo, diff, (message, data) => runLog.info(message, { intent: data }), { isNeeded: intentNeeded },
+        pull, repo, diff, (message, data) => runLog.info(message, { intent: data }), {
+          isNeeded: intentNeeded,
+          onUsage: (usage) => { intentUsage = usage; },
+        },
       )
         .catch(() => {
           runLog.info('PR intent is unavailable. Continuing with the diff.');
@@ -131,7 +136,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, job, runLog, intent);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, job, runLog, intent, intentUsage);
         logger?.info(
           {
             runId,
@@ -163,11 +168,13 @@ export class ReviewRunExecutor {
     job: ReviewJob,
     parentLog: RunLogger,
     intent?: PrIntentRecord,
+    intentUsage?: UsageStage,
   ): Promise<RunOutcome> {
     const { agent, runId, skills, skillBodies, skillConfigurationFailed } = job;
     let firstDispatchAt: string | undefined;
     let skillDispatchWrite: Promise<void> | undefined;
     const start = Date.now();
+    const usage = new UsageCollector(agent.model);
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
     // events are already in this run's buffer, so the persisted trace below
     // (built from the buffer) includes them too.
@@ -224,6 +231,7 @@ export class ReviewRunExecutor {
           });
         },
         model: agent.model,
+        onAttemptUsage: usage.record,
         diff,
         intent,
         llm,
@@ -323,7 +331,10 @@ export class ReviewRunExecutor {
           // diff load + intent), not just events recorded inside this method.
           log: savedLog(this.container.runBus, runId),
         };
-        await repo.saveRunTrace(runId, trace, firstDispatchAt);
+        await repo.saveRunTrace(runId, {
+          ...trace,
+          usage_summary: reviewUsage(usage.finish('succeeded'), intentUsage),
+        }, firstDispatchAt);
 
         return { review, findings: findingRows, grounding, raw: outcome.review };
       });

@@ -92,7 +92,9 @@ export class OpenAIProvider implements LLMProvider {
     let tokensIn = 0;
     let tokensOut = 0;
     let lastRaw = '';
-    const costs = new AttemptCosts(req.model, estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch);
+    const costs = new AttemptCosts(
+      req.model, estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch, req.onAttemptUsage,
+    );
     const options = { timeout: req.timeoutMs ?? DEFAULT_TIMEOUT, beforeAttempt: costs.beforeAttempt };
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
@@ -109,18 +111,20 @@ export class OpenAIProvider implements LLMProvider {
           }, options),
           options.timeout,
         ).catch(costs.failed),
-      );
-      costs.response(
-        (res.usage as { cost?: number } | null)?.cost,
-        res.usage?.prompt_tokens,
-        res.usage?.completion_tokens,
+        { onRetry: () => costs.retry('transport') },
       );
       lastRaw = res.choices?.[0]?.message?.content ?? '';
       tokensIn += res.usage?.prompt_tokens ?? 0;
       tokensOut += res.usage?.completion_tokens ?? 0;
-      if (req.rejectTruncated && res.choices?.[0]?.finish_reason === 'length') throw new ResponseTokenLimitError();
 
+      const truncated = res.choices?.[0]?.finish_reason === 'length';
       const parsed = parseWithRepair(req.schema, lastRaw);
+      costs.response(
+        (res.usage as { cost?: number } | null)?.cost,
+        truncated ? 'output_limit' : parsed.ok ? 'succeeded' : 'invalid_output',
+        res.usage?.prompt_tokens, res.usage?.completion_tokens,
+      );
+      if (req.rejectTruncated && truncated) throw new ResponseTokenLimitError();
       if (parsed.ok) {
         return {
           data: parsed.data,
@@ -133,6 +137,7 @@ export class OpenAIProvider implements LLMProvider {
         };
       }
       // reprompt-on-error
+      costs.retry('structured_output');
       messages.push({ role: 'assistant', content: lastRaw });
       messages.push({ role: 'user', content: parsed.repromptMessage });
     }

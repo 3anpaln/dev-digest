@@ -7,6 +7,7 @@ See the [shared DevDigest agent map](../../.claude/agents/README.md) for respons
 - [implementer](implementer.toml)
 - [test-writer](test-writer.toml)
 - [architecture-reviewer](architecture-reviewer.toml)
+- [security-reviewer](security-reviewer.toml)
 - [plan-verifier](plan-verifier.toml)
 - [doc-writer](doc-writer.toml)
 - [brainstorm](brainstorm.toml)

@@ -92,6 +92,10 @@ export class MockLLMProvider implements LLMProvider {
     req.onAttemptDispatch?.();
     req.onAttemptCost?.(0.001);
     const parsed = (req.schema as z.ZodType<T>).safeParse(fixture);
+    req.onAttemptUsage?.({
+      outcome: parsed.success ? 'succeeded' : 'invalid_output',
+      tokensIn: 100, tokensOut: 50, costUsd: 0.001, costSource: 'estimate',
+    });
     if (!parsed.success) {
       throw new Error(`MockLLMProvider fixture failed schema: ${parsed.error.message}`);
     }
