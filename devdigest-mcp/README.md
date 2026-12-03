@@ -48,9 +48,9 @@ Both MCP settings are optional process environment variables. Export overrides b
 bash scripts/devdigest-mcp.sh inspect
 ```
 
-Open the URL printed by Inspector. Use the supplied **STDIO** target, connect if prompted, and open **Tools**. List the tools and confirm `list_agents`, `run_agent_on_pr`, `get_findings`, `get_conventions`, and `get_blast_radius` appear. Run `list_agents` with no arguments and check that the result contains the seeded reviewer IDs, names, descriptions, and enabled flags. Disconnect to stop that MCP subprocess.
+Open the URL printed by Inspector. Use the supplied **STDIO** target, connect if prompted, and open **Tools**. List the tools and confirm `list_agents`, `run_agent_on_pr`, `get_findings`, `get_conventions`, and `get_blast_radius` appear. Run `list_agents` with no arguments and check that the result contains the seeded reviewer IDs, names, descriptions, configured models, and enabled flags. Disconnect to stop that MCP subprocess.
 
-For an automated check, run the following command. It verifies all five tool names and prints the reviewer names and IDs. A successful catalog check followed by a failed `list_agents` call means the MCP connection worked. Check that the seeded API is running at the configured origin.
+For an automated check, run the following command. It verifies all five tool names and prints the reviewer names, IDs, and models. A successful catalog check followed by a failed `list_agents` call means the MCP connection worked. Check that the seeded API is running at the configured origin.
 
 ```sh
 bash scripts/devdigest-mcp.sh verify
@@ -106,6 +106,8 @@ Use an imported PR and copy a reviewer ID from `list_agents`. Invoke `run_agent_
 In Codex, a corresponding prompt is “Use DevDigest to review imported PR 42 in owner/project using reviewer ID REVIEWER_UUID. Show the verdict, findings, and run ID.”
 
 This call can incur a model-provider charge. For a completed review, expect `status: "done"`, a saved `verdict`, `findings`, and `run_id`. Open another client session and call `get_findings` with `{"run_id":"RUN_UUID"}` to confirm the result persists. If the wait expires, use the returned run ID to check the result later.
+
+Completed runs can also include `usage` with separate intent and review request counts, retry reasons, token counts, and provider-reported or estimated costs. A partial summary can contain unpriced requests. Cached intent adds zero requests. When two summaries have the same intent `usage_id`, count that intent work once.
 
 ## Use in a chat
 

@@ -175,6 +175,7 @@ describeWithDocker('DevDigest MCP API reads', () => {
     const { db } = pg.handle;
     const repo = await insertRepo('mcp-status');
     const { id: prId } = await insertPull(repo.id, 17);
+    const app = await appWithGitHub();
     const runs = await db.insert(tables.agentRuns).values([
       { workspaceId, prId, status: 'running' },
       { workspaceId, prId, status: 'failed', error: 'internal upstream error' },
@@ -185,8 +186,6 @@ describeWithDocker('DevDigest MCP API reads', () => {
     const [review] = await db.insert(tables.reviews).values({
       workspaceId, prId, runId: completedRun.id, kind: 'review',
     }).returning();
-    const app = await appWithGitHub();
-
     try {
       for (const run of runs.slice(0, 3)) {
         const response = await app.inject({ url: `/runs/${run.id}/findings` });
@@ -203,6 +202,18 @@ describeWithDocker('DevDigest MCP API reads', () => {
         counts: { critical: 0, warning: 0, suggestion: 0 },
         findings: [],
       });
+      await db.insert(tables.runTraces).values({
+        runId: completedRun.id,
+        trace: {
+          stats: { tokens_in: 100, tokens_out: 20 },
+          log: [
+            { msg: 'Model attempt usage', usage: { attempt_id: '1', cost_usd: 0.01 } },
+            { msg: 'Model attempt usage', usage: { attempt_id: '1', cost_usd: 0.01 } },
+          ],
+        },
+      });
+      const legacyUsage = (await app.inject({ url })).json().usage;
+      expect(legacyUsage).toMatchObject({ partial: true, review: { requests: 1, tokens_in: 100, tokens_out: 20 } });
       await db.delete(tables.reviews).where(eq(tables.reviews.id, review!.id));
       const missing = await app.inject({ url });
       expect(missing.statusCode).toBe(404);

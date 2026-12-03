@@ -52,6 +52,18 @@ export interface CompletionResult {
  * Structured-output request. `schema` is a Zod schema; `schemaName` names the
  * tool / json_schema. `maxRetries` controls reprompt-on-error.
  */
+export type ModelAttemptOutcome = 'succeeded' | 'invalid_output' | 'output_limit' | 'provider_error' | 'transport_error';
+export type ModelRetryReason = 'structured_output' | 'transport';
+
+export interface ModelAttemptUsage {
+  outcome: ModelAttemptOutcome;
+  retryReason?: ModelRetryReason;
+  tokensIn?: number;
+  tokensOut?: number;
+  costUsd: number | null;
+  costSource: 'provider' | 'estimate' | 'unknown';
+}
+
 export interface StructuredRequest<T> {
   /** Throws when a new provider attempt should be skipped. */
   checkCancelled?: () => void;
@@ -59,6 +71,7 @@ export interface StructuredRequest<T> {
   onAttemptDispatch?: () => void;
   /** Normalized USD for each dispatched model attempt, including retries. */
   onAttemptCost?: (costUsd: number | null) => void;
+  onAttemptUsage?: ((usage: ModelAttemptUsage) => void) | undefined;
   model: string;
   schema: z.ZodType<T>;
   schemaName: string;

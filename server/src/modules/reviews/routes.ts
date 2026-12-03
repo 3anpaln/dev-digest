@@ -7,6 +7,7 @@ import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { ReviewService } from './service.js';
+import { ReviewUsage } from './model-usage.js';
 
 const RunFindingsQuery = z.object({
   severity: Severity.optional(),
@@ -24,6 +25,7 @@ const RunFindingsResponse = z.discriminatedUnion('status', [
     run_id: z.string().uuid(),
     status: z.literal('done'),
     verdict: Verdict.nullable(),
+    usage: ReviewUsage.optional(),
     counts: z.object({ critical: z.number(), warning: z.number(), suggestion: z.number() }),
     findings: z.array(z.object({
       id: z.string().uuid(),

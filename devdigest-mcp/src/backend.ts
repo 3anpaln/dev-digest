@@ -4,7 +4,7 @@ const responseLimit = 8 * 1024 * 1024;
 const requestTimeout = 10_000;
 const id = z.uuid();
 const agent = z.object({
-  id, name: z.string(), description: z.string(), enabled: z.boolean(),
+  id, name: z.string(), description: z.string(), model: z.string(), enabled: z.boolean(),
 });
 const repo = z.object({ id, full_name: z.string() });
 const finding = z.object({
@@ -13,11 +13,29 @@ const finding = z.object({
   rationale: z.string().optional(), suggestion: z.string().nullable().optional(),
   cursor: z.string().optional(),
 });
+const count = z.int().nonnegative();
+const usd = z.number().nonnegative();
+const usageStage = z.object({
+  model: z.string().max(200).optional(),
+  requests: count.optional(),
+  outcome: z.enum(['succeeded', 'failed', 'cached']),
+  tokens_in: count.optional(),
+  tokens_out: count.optional(),
+  tokens_partial: z.boolean().optional(),
+  costs: z.object({ provider_usd: usd, estimated_usd: usd, unknown_requests: count.optional() }),
+  retries: z.object({ structured_output: count, transport: count }).optional(),
+  last_attempt: z.enum(['succeeded', 'invalid_output', 'output_limit', 'provider_error', 'transport_error']).optional(),
+  usage_id: id.optional(),
+});
+const usage = z.object({
+  partial: z.boolean(), review: usageStage.optional(), intent: usageStage.optional(),
+});
 const run = z.discriminatedUnion('status', [
   z.object({ run_id: id, status: z.enum(['running', 'failed', 'cancelled']) }),
   z.object({
     run_id: id, status: z.literal('done'),
     verdict: z.enum(['request_changes', 'approve', 'comment']).nullable(),
+    usage: usage.optional(),
     counts: z.object({
       critical: z.int().nonnegative(), warning: z.int().nonnegative(), suggestion: z.int().nonnegative(),
     }),

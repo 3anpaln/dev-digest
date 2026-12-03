@@ -1,5 +1,6 @@
 import { Verdict, type Severity } from '@devdigest/shared';
 import { AppError, NotFoundError, ValidationError } from '../../platform/errors.js';
+import type { ReviewUsage } from './model-usage.js';
 
 export interface FindingPosition {
   id: string;
@@ -32,6 +33,7 @@ export type RunFindingRead =
   | {
     status: 'done';
     verdict: string | null;
+    usage?: ReviewUsage;
     counts: { critical: number; warning: number; suggestion: number };
     findings: RunFinding[];
     hasMore: boolean;
@@ -88,6 +90,7 @@ export async function getRunFindings(
     status: result.status,
     verdict: verdict.success ? verdict.data : null,
     counts: result.counts,
+    ...(result.usage && { usage: result.usage }),
     findings,
     ...(nextCursor ? { next_cursor: nextCursor } : {}),
   };

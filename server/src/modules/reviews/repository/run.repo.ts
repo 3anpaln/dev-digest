@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { RunSkill, RunSummary, RunTrace } from '@devdigest/shared';
+import type { ReviewUsage } from '../model-usage.js';
 import { loggedCost } from '../../pulls/latest-run.js';
 
 // ---- in-flight / history --------------------------------------------------
@@ -180,7 +181,9 @@ export async function completeAgentRun(
 }
 
 /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */
-export async function saveRunTrace(db: Db, runId: string, trace: RunTrace, firstDispatchAt?: string): Promise<void> {
+export async function saveRunTrace(
+  db: Db, runId: string, trace: RunTrace & { usage_summary?: ReviewUsage }, firstDispatchAt?: string,
+): Promise<void> {
   const doc = firstDispatchAt ? { ...trace, first_dispatch_at: firstDispatchAt } : trace;
   await db
     .insert(t.runTraces)
@@ -199,7 +202,7 @@ export async function recordSkillDispatch(db: Db, runId: string, at: string): Pr
 
 /** A trace inherits its workspace from its required run, even after its PR is deleted. */
 export async function getRunTrace(db: Db, workspaceId: string, runId: string): Promise<RunTrace | undefined> {
-  const [row] = await db.select({ trace: sql`${t.runTraces.trace} - 'skill_snapshot' - 'first_dispatch_at'` })
+  const [row] = await db.select({ trace: sql`${t.runTraces.trace} - 'skill_snapshot' - 'first_dispatch_at' - 'usage_summary'` })
     .from(t.runTraces)
     .innerJoin(t.agentRuns, eq(t.agentRuns.id, t.runTraces.runId))
     .leftJoin(t.pullRequests, eq(t.pullRequests.id, t.agentRuns.prId))

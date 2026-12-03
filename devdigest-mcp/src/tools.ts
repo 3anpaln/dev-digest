@@ -62,6 +62,7 @@ function reviewResult(run: ReviewRun, detail = false) {
   }
   return pageResult({
     ...base, verdict: run.verdict, counts: run.counts,
+    ...(run.usage && { usage: run.usage }),
     ...(run.verdict === null && { message: 'This saved review has no recorded verdict.' }),
   }, 'findings', run.findings.map(row => project({
     id: row.id, severity: row.severity, title: row.title, file: row.file,
@@ -114,7 +115,7 @@ export function toolHandlers(api: Backend, reviewWaitMs: number) {
         const page = localPage(agents, limit, ['agents'], cursor);
         if (!page) return badCursor();
         return pageResult({}, 'agents', page.rows.map(({ item, cursor }) =>
-          project(item, { name: 200, description: 320 }, cursor)), page.next);
+          project(item, { name: 200, description: 320, model: 200 }, cursor)), page.next);
       } catch (error) {
         return apiFailure(error);
       }

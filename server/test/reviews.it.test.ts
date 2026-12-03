@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { FindingPreview, PrListItem } from '@devdigest/shared';
 import { ReviewRepository } from '../src/modules/reviews/repository.js';
+import { ReviewService } from '../src/modules/reviews/service.js';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
@@ -11,6 +12,7 @@ import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient } from '
 import * as t from '../src/db/schema.js';
 import { eq, inArray } from 'drizzle-orm';
 import type { Intent, Review, RunTrace, StructuredRequest } from '@devdigest/shared';
+import { OpenRouterProvider } from '@devdigest/reviewer-core';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -162,7 +164,10 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       expect(agent.statusCode).toBe(201);
       const started = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.json().id } });
       expect(started.statusCode).toBe(200);
-      expect((await waitForPrRuns(db, pr.id, { expected: 1 }))[0]?.status).toBe('done');
+      const [first] = await waitForPrRuns(db, pr.id, { expected: 1 });
+      expect(first?.status).toBe('done');
+      const firstResult = await app.inject({ url: `/runs/${first!.id}/findings` });
+      expect(firstResult.json().usage.intent).toMatchObject({ requests: 1, outcome: 'succeeded' });
       const kept = (await app.inject({ url: intentUrl })).json();
       expect(kept).toMatchObject({ model: 'test/flash', summary: 'Protect public endpoints', stale: false });
 
@@ -175,6 +180,12 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       const review = reviewer.calls.find(({ method }) => method === 'completeStructured');
       expect(review?.req).toMatchObject({ model: 'test/primary' });
       expect(JSON.stringify(review)).toContain('Protect public endpoints');
+
+      const rerun = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.json().id } });
+      expect(rerun.statusCode).toBe(200);
+      await waitForPrRuns(db, pr.id, { expected: 2 });
+      const cached = await app.inject({ url: `/runs/${rerun.json().runs[0].run_id}/findings` });
+      expect(cached.json().usage.intent).toMatchObject({ requests: 0, outcome: 'cached' });
 
       const foreign = await db.insert(t.workspaces).values({ name: 'Intent isolation' }).returning();
       const inaccessible = await setupRepoAndPr(db, foreign[0]!.id);
@@ -189,6 +200,76 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       expect(refreshed.statusCode).toBe(200);
       expect(refreshed.json()).toMatchObject({ confidence: 'low', stale: false });
       expect(classifier.calls.filter(({ method }) => method === 'completeStructured')).toHaveLength(2);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('saves one failed intent attempt and two review attempts for a single run', async () => {
+    const { db } = pg.handle;
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const reply = (content: string, finishReason: string, cost?: number) => Response.json({
+      choices: [{ message: { content }, finish_reason: finishReason }],
+      usage: { prompt_tokens: 80, completion_tokens: 20, cost },
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(reply('{', 'length'))
+      .mockResolvedValueOnce(reply('{}', 'stop', 0.004))
+      .mockResolvedValueOnce(reply(JSON.stringify(REVIEW_FIXTURE), 'stop', 0.001));
+    const app = await buildApp({
+      config: config(), db,
+      overrides: {
+        github: new MockGitHubClient(),
+        git: new MockGitClient({ diff: DIFF }),
+        llm: { openrouter: new OpenRouterProvider('test', { fetch, maxRetries: 0 }) },
+      },
+    });
+    try {
+      const agent = await app.inject({ method: 'POST', url: '/agents', payload: {
+        name: 'Usage reviewer', provider: 'openrouter', model: 'test/review', system_prompt: 'Review',
+      } });
+      expect(agent.statusCode).toBe(201);
+      const started = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.json().id } });
+      expect(started.statusCode).toBe(200);
+      const runs = await waitForPrRuns(db, pr.id, { expected: 1 });
+      expect(runs).toHaveLength(1);
+      expect(runs[0]?.status).toBe('done');
+      const url = `/runs/${runs[0]!.id}/findings`;
+      const result = await app.inject({ url });
+      expect(result.statusCode).toBe(200);
+      expect(result.json().usage).toMatchObject({
+        partial: true,
+        intent: {
+          requests: 1, outcome: 'failed', last_attempt: 'output_limit',
+          tokens_in: 80, tokens_out: 20, costs: { unknown_requests: 1 },
+        },
+        review: {
+          model: 'test/review', requests: 2, outcome: 'succeeded',
+          tokens_in: 160, tokens_out: 40,
+          retries: { structured_output: 1, transport: 0 },
+          costs: { provider_usd: 0.005, estimated_usd: 0, unknown_requests: 0 },
+        },
+      });
+      const filtered = await app.inject({ url: `${url}?severity=WARNING` });
+      expect(filtered.json().usage).toEqual(result.json().usage);
+      expect(fetch).toHaveBeenCalledTimes(3);
+
+      const other = await app.inject({ method: 'POST', url: '/agents', payload: {
+        name: 'Second usage reviewer', provider: 'openrouter', model: 'test/review', system_prompt: 'Review',
+      } });
+      const agents = await db.select().from(t.agents).where(inArray(t.agents.id, [agent.json().id, other.json().id]));
+      expect(agents).toHaveLength(2);
+      fetch.mockResolvedValueOnce(reply(JSON.stringify({ summary: 'Review scope', in_scope: [], out_of_scope: [] }), 'stop', 0.001))
+        .mockResolvedValueOnce(reply(JSON.stringify(REVIEW_FIXTURE), 'stop', 0.002))
+        .mockResolvedValueOnce(reply(JSON.stringify(REVIEW_FIXTURE), 'stop', 0.002));
+      const batch = await new ReviewService(app.container).runReview(workspaceId, pr.id, agents);
+      await waitForPrRuns(db, pr.id, { expected: 3 });
+      const results = await Promise.all(batch.runs.map(({ run_id }) =>
+        app.inject({ url: `/runs/${run_id}/findings` })));
+      const shared = results.map(entry => entry.json().usage.intent);
+      expect(shared[0]).toMatchObject({ usage_id: expect.any(String), requests: 1, outcome: 'succeeded' });
+      expect(shared[1]).toEqual(shared[0]);
+      expect(fetch).toHaveBeenCalledTimes(6);
     } finally {
       await app.close();
     }

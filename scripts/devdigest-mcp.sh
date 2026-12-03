@@ -86,7 +86,7 @@ case "$action" in
         process.exit(1);
       }
       console.log("DevDigest reviewers:");
-      for (const { name, id } of agents) console.log(`  ${name} (${id})`);
+      for (const { name, id, model } of agents) console.log(`  ${name} (${id}) — ${model}`);
     ' <<< "$result"
     ;;
   codex-add)

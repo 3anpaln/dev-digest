@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type {
   Finding,
   LLMProvider,
+  ModelAttemptUsage,
   PromptAssembly,
   Review,
   RunEventKind,
@@ -94,6 +95,7 @@ export interface ReviewInput {
   /** Progress sink. */
   onEvent?: (e: ReviewEvent) => void;
   onAttemptDispatch?: () => void;
+  onAttemptUsage?: ((usage: ModelAttemptUsage) => void) | undefined;
   /**
    * Cancellation checkpoint, called before each (expensive) chunk LLM call.
    * Supply a function that THROWS to abort mid-run (the caller owns the error
@@ -191,6 +193,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       schemaName: 'Review',
       checkCancelled: input.checkCancelled,
       onAttemptDispatch: input.onAttemptDispatch,
+      onAttemptUsage: input.onAttemptUsage,
       onAttemptCost: (usd) => {
         const usage = { attempt_id: String(++attemptId), cost_usd: usd };
         emit('result', 'Model attempt usage', { usage });

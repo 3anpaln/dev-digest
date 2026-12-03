@@ -161,7 +161,7 @@ export class ReviewRepository {
   }
 
   /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */
-  saveRunTrace(runId: string, trace: RunTrace, firstDispatchAt?: string): Promise<void> {
+  saveRunTrace(runId: string, trace: Parameters<typeof runRepo.saveRunTrace>[2], firstDispatchAt?: string): Promise<void> {
     return runRepo.saveRunTrace(this.db, runId, trace, firstDispatchAt);
   }
 

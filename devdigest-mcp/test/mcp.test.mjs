@@ -25,6 +25,20 @@ const completed = {
   counts: { critical: 0, warning: 1, suggestion: 0 },
   findings: [finding],
 };
+const usage = {
+  partial: false,
+  intent: {
+    usage_id: '09bb864e-153b-4630-90bb-139ac44ea88e',
+    model: 'intent-model', requests: 1, outcome: 'failed', last_attempt: 'output_limit',
+    tokens_in: 100, tokens_out: 1000,
+    costs: { provider_usd: 0.001, estimated_usd: 0, unknown_requests: 0 },
+  },
+  review: {
+    model: 'review-model', requests: 2, outcome: 'succeeded',
+    retries: { structured_output: 1, transport: 0 },
+    costs: { provider_usd: 0.005, estimated_usd: 0, unknown_requests: 0 },
+  },
+};
 
 async function fakeApi(t, routes) {
   const requests = [];
@@ -103,7 +117,7 @@ test('review starts once, waits for findings and reads the same run in a new pro
   let polls = 0;
   let submitted;
   const api = await fakeApi(t, {
-    'GET /agents': [{ id: agentId, name: 'General', description: 'Review bugs', enabled: true,
+    'GET /agents': [{ id: agentId, name: 'General', description: 'Review bugs', model: 'gpt-5-mini', enabled: true,
       system_prompt: 'private-reviewer-prompt' }],
     'GET /repos': [{ id: repoId, full_name: 'owner/project' }],
     [`GET /repos/${repoId}/pulls/by-number/42`]: { id: prId },
@@ -116,25 +130,27 @@ test('review starts once, waits for findings and reads the same run in a new pro
     [`GET /runs/${runId}/findings`]: ({ url, send }) => {
       if (++polls === 1) return send({ run_id: runId, status: 'running' });
       send(url.searchParams.has('finding_id') ? {
-        ...completed,
+        ...completed, usage,
         findings: [{ ...finding, rationale: 'The save can race.', suggestion: 'Await save.' }],
-      } : { ...completed, trace: 'raw internal trace' });
+      } : { ...completed, usage, trace: 'raw internal trace' });
     },
   });
   const first = await connect(t, api.origin);
   const agents = await call(first.client, 'list_agents');
   assert.equal(payload(agents).agents[0].id, agentId);
+  assert.equal(payload(agents).agents[0].model, 'gpt-5-mini');
   assert.doesNotMatch(JSON.stringify(agents), /private-reviewer-prompt/);
-  assert.deepEqual(payload(await call(first.client, 'run_agent_on_pr', runArgs)), completed);
+  assert.deepEqual(payload(await call(first.client, 'run_agent_on_pr', runArgs)), { ...completed, usage });
   assert.deepEqual(submitted, { agentId });
   assert.equal(polls, 2);
   await first.client.close();
   const second = await connect(t, api.origin);
-  assert.deepEqual(payload(await call(second.client, 'get_findings', { run_id: runId })), completed);
+  assert.deepEqual(payload(await call(second.client, 'get_findings', { run_id: runId })), { ...completed, usage });
   const detailed = payload(await call(second.client, 'get_findings', {
     run_id: runId, finding_id: findingId,
   }));
   assert.equal(detailed.findings[0].rationale, 'The save can race.');
+  assert.deepEqual(detailed.usage, usage);
   assert.equal(payload(await call(second.client, 'get_findings', {
     run_id: runId, finding_id: findingId, limit: 10,
   })).code, 'invalid_input');
@@ -266,7 +282,7 @@ test('review result paging advances past the last emitted row after the byte cap
   const api = await fakeApi(t, {
     [`GET /runs/${runId}/findings`]: ({ url, send }) => {
       const start = Number(url.searchParams.get('cursor') ?? 0);
-      send({ ...completed, counts: { critical: 0, warning: 20, suggestion: 0 }, findings: rows.slice(start) });
+      send({ ...completed, usage, counts: { critical: 0, warning: 20, suggestion: 0 }, findings: rows.slice(start) });
     },
   });
   const { client } = await connect(t, api.origin);
@@ -277,6 +293,7 @@ test('review result paging advances past the last emitted row after the byte cap
     assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 16 * 1024);
     const page = payload(result);
     assert.deepEqual(page.counts, { critical: 0, warning: 20, suggestion: 0 });
+    assert.deepEqual(page.usage, usage);
     assert.ok(page.findings.every(row => !Object.hasOwn(row, 'cursor')));
     seen.push(...page.findings.map(row => row.id));
     cursor = page.next_cursor;
