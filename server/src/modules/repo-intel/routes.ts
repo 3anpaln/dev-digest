@@ -12,6 +12,9 @@
  */
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { and, eq } from 'drizzle-orm';
+import { repos } from '../../db/schema.js';
+import { NotFoundError } from '../../platform/errors.js';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { RepoIntelService } from './service.js';
@@ -28,14 +31,25 @@ export default async function repoIntelRoutes(appBase: FastifyInstance) {
   // calls. Both share the same DB, so behaviour is identical.
   const service = new RepoIntelService(container);
   service.registerIndexJobHandlers();
+  // Studio runs one API and job queue per DB, like agent-run recovery on boot.
+  try {
+    await service.markInterruptedPublications();
+  } catch {
+    app.log.warn('Index publication recovery was unavailable');
+  }
+
+  async function requireRepo(workspaceId: string, repoId: string) {
+    const [repo] = await container.db.select({ id: repos.id }).from(repos)
+      .where(and(eq(repos.id, repoId), eq(repos.workspaceId, workspaceId)));
+    if (!repo) throw new NotFoundError('Repo not found');
+  }
 
   app.get(
     '/repos/:id/index-state',
     { schema: { params: IdParams } },
     async (req): Promise<IndexState> => {
-      // Resolve tenancy so the request is workspace-scoped even though the
-      // facade itself is tenant-agnostic (consistent with blast routes).
-      await getContext(container, req);
+      const { workspaceId } = await getContext(container, req);
+      await requireRepo(workspaceId, req.params.id);
       return container.repoIntel.getIndexState(req.params.id);
     },
   );
@@ -45,6 +59,7 @@ export default async function repoIntelRoutes(appBase: FastifyInstance) {
     { schema: { params: IdParams } },
     async (req, reply) => {
       const { workspaceId } = await getContext(container, req);
+      await requireRepo(workspaceId, req.params.id);
       // 202 even when enqueue fails (no handler / DB hiccup) so the UI can
       // still poll /index-state without an inline error path. The actual
       // outcome shows up in `repo_index_state` once the worker runs.

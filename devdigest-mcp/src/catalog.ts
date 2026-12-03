@@ -18,6 +18,7 @@ const read = { readOnlyHint: true, openWorldHint: false };
 const page = { next_cursor: str, shortened_fields: { type: "array" as const, items: str } };
 const pageKeys = Object.keys(page);
 const severity = choices("CRITICAL", "WARNING", "SUGGESTION");
+const pullNumber = { ...int, minimum: 1, maximum: 2147483647 };
 
 function reviewOutput(detail: boolean) {
   const fields = {
@@ -51,7 +52,7 @@ export const tools = [
     description: "Review an imported PR and wait for verdict, findings, and usage.",
     inputSchema: object({
       repo,
-      pr: { ...int, minimum: 1, maximum: 2147483647 },
+      pr: pullNumber,
       agent: { ...uuid, description: "ID from list_agents." }
     }),
     outputSchema: reviewOutput(false),
@@ -88,9 +89,9 @@ export const tools = [
   },
   {
     name: "get_blast_radius",
-    description: "Reserved for PR impact analysis.",
-    inputSchema: object({}),
-    outputSchema: object({ code: { const: "not_implemented" }, message: str }),
-    annotations: read
+    description: "Read PR impact by repo (owner/name) and GitHub PR number. Use next_cursor as cursor to continue.",
+    inputSchema: object({ repo, pr: pullNumber, cursor }, ["cursor"]),
+    outputSchema: { type: "object" },
+    annotations: { ...read, openWorldHint: true },
   }
 ] as const satisfies readonly Tool[];

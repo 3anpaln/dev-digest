@@ -1,7 +1,7 @@
 import { and, eq, isNull, lte, or } from 'drizzle-orm';
 import type { PrDetail } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
-import { prCommits, prFiles, pullRequests } from '../../db/schema.js';
+import { prCommits, prFiles, pullRequests, repos } from '../../db/schema.js';
 
 export async function savePullSnapshot(
   db: Db,
@@ -96,6 +96,35 @@ export async function readPullSnapshot(db: Db, workspaceId: string, prId: string
         author: commit.author,
         committed_at: commit.committedAt?.toISOString() ?? null,
       })),
+    };
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+}
+
+/** Read the PR metadata and file coverage needed by index-backed features. */
+export async function readPullFileSnapshot(db: Db, workspaceId: string, prId: string) {
+  return db.transaction(async (tx) => {
+    const [pull] = await tx.select({
+      repoId: repos.id,
+      owner: repos.owner,
+      name: repos.name,
+      number: pullRequests.number,
+      headSha: pullRequests.headSha,
+      filesCount: pullRequests.filesCount,
+    }).from(pullRequests)
+      .innerJoin(repos, and(eq(repos.id, pullRequests.repoId), eq(repos.workspaceId, workspaceId)))
+      .where(and(eq(pullRequests.workspaceId, workspaceId), eq(pullRequests.id, prId)));
+    if (!pull) return undefined;
+
+    const [savedHead] = await tx.select({ sha: prCommits.sha }).from(prCommits)
+      .where(and(eq(prCommits.prId, prId), eq(prCommits.sha, pull.headSha)))
+      .limit(1);
+    const files = savedHead
+      ? await tx.selectDistinct({ path: prFiles.path }).from(prFiles).where(eq(prFiles.prId, prId))
+      : [];
+    return {
+      ...pull,
+      files: files.map((file) => file.path),
+      complete: !!savedHead && files.length === pull.filesCount,
     };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }

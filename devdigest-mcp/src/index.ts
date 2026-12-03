@@ -59,7 +59,7 @@ function start() {
   serveStdio(() => {
     const server = new Server({ name: 'devdigest-mcp', version: '0.1.0' }, {
       capabilities: { tools: {} },
-      instructions: 'DevDigest reviews imported pull requests and retrieves saved findings and accepted repository conventions.',
+      instructions: 'DevDigest reviews imported pull requests and retrieves findings, repository conventions, and PR impact maps.',
     });
     server.setRequestHandler('tools/list', async () => ({
       tools: [...tools], ttlMs: 60_000, cacheScope: 'public',

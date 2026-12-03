@@ -56,7 +56,7 @@ For an automated check, run the following command. It verifies all five tool nam
 bash scripts/devdigest-mcp.sh verify
 ```
 
-For an offline connection check, run `get_blast_radius` with no arguments in Inspector. Expect the `not_implemented` tool error.
+With the API offline, call `get_blast_radius` with a valid repository and PR number. Expect `backend_unavailable` and instructions to check the local API.
 
 [Inspector CLI](https://github.com/modelcontextprotocol/inspector/blob/main/clients/cli/README.md) · [Inspector web client](https://github.com/modelcontextprotocol/inspector/blob/main/clients/web/README.md)
 
@@ -115,7 +115,7 @@ Completed runs can also include `usage` with separate intent and review request 
 - Ask DevDigest to review an imported PR, for example “Review PR 42 in owner/project using the General reviewer.” `run_agent_on_pr` resolves the PR, starts one potentially billable review, and waits for the saved verdict and the first page of findings.
 - Save the `run_id` to retrieve the same result with `get_findings` in another chat. Use a returned `next_cursor` with the same filters, or request one finding by its ID for detail. On a wait timeout, the review can continue in the API. If the start acknowledgment was lost, check Studio run history before retrying.
 - Ask for accepted coding conventions with `get_conventions`. It reads the latest successful scan for the requested branch, which defaults to `main`. It can filter by repository-relative path or topic.
-- `get_blast_radius` returns `not_implemented`.
+- Ask “Use DevDigest to show the blast radius for PR 42 in owner/project.” `get_blast_radius` takes `{"repo":"owner/project","pr":42}` and reads the same indexed map as the PR Overview. It returns callers with repository-relative files and line numbers, affected endpoints and scheduled jobs, and any index coverage warnings. If a result includes `next_cursor`, pass it as `cursor` with the same repository and PR number.
 
 ## Verification
 

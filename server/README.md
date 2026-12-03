@@ -76,6 +76,7 @@ flowchart TB
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
+    blast["blast<br/>/pulls/:id/blast"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -85,6 +86,8 @@ flowchart TB
 ```
 
 Smart Diff groups files from the saved PR snapshot and returns finding locations for the same workspace. [Smart Diff spec](../specs/smart-diff.md)
+
+Blast radius groups indexed callers, HTTP endpoints, and scheduled jobs by changed symbol. Studio and the MCP tool use the same workspace-scoped route and index status. [Blast radius spec](../specs/blast-radius.md)
 
 ## Environment
 

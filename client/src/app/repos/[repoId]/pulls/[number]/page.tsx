@@ -82,6 +82,7 @@ export default function PRDetailPage() {
   // The real "owner/repo" (null until the repo is loaded) — used to build
   // github.com deep-links for the header and finding file references.
   const repoFullName = activeRepo?.full_name ?? null;
+  const revision = [pr?.head_sha, pr?.updated_at, listedPull?.head_sha, listedPull?.updated_at].join(":");
   const crumb = [
     { label: repoName, mono: true, href: `/repos/${repoId}/pulls` },
     { label: "Pull Requests", href: `/repos/${repoId}/pulls` },
@@ -137,9 +138,11 @@ export default function PRDetailPage() {
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
         {prId && (tab === "overview" || tab === "findings") && (
-          <IntentCard key={prId} prId={prId} reviewRunning={reviewRunning} revision={[pr.head_sha, pr.updated_at, listedPull?.head_sha, listedPull?.updated_at].join(":")} />
+          <IntentCard key={prId} prId={prId} reviewRunning={reviewRunning} revision={revision} />
         )}
-        {tab === "overview" && <OverviewTab prBody={pr.body} />}
+        {prId && tab === "overview" && (
+          <OverviewTab key={prId} prBody={pr.body} prId={prId} revision={revision} repoId={repoId} repoFullName={repoFullName} />
+        )}
 
         {tab === "findings" && (
           <FindingsTab

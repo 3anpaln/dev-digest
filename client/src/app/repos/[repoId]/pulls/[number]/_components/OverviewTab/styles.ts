@@ -9,6 +9,7 @@ export const s = {
     fontSize: 14,
     color: "var(--text-secondary)",
     whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
     lineHeight: 1.55,
   } satisfies CSSProperties,
 } as const;

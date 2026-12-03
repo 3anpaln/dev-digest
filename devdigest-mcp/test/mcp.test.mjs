@@ -90,12 +90,13 @@ function payload(result) {
   return fallback;
 }
 
-test('static catalog and placeholder work offline in both MCP protocol eras', async t => {
+test('static catalog and blast radius validation work offline in both MCP protocol eras', async t => {
   for (const modern of [false, true]) {
     const { client, diagnostics } = await connect(t, 'http://127.0.0.1:1', { modern });
     assert.equal(client.getProtocolEra(), modern ? 'modern' : 'legacy');
     const catalog = await client.listTools();
-    assert.ok(Buffer.byteLength(JSON.stringify(catalog)) <= 6 * 1024);
+    const catalogBytes = Buffer.byteLength(JSON.stringify(catalog));
+    assert.ok(catalogBytes <= 6 * 1024, `${catalogBytes} bytes in ${client.getProtocolEra()} catalog`);
     assert.deepEqual(catalog.tools.map(tool => tool.name),
       ['list_agents', 'run_agent_on_pr', 'get_findings', 'get_conventions', 'get_blast_radius']);
     const writer = catalog.tools.find(tool => tool.name === 'run_agent_on_pr');
@@ -104,13 +105,96 @@ test('static catalog and placeholder work offline in both MCP protocol eras', as
     assert.ok(catalog.tools.filter(tool => tool.name !== writer.name)
       .every(tool => tool.annotations.readOnlyHint));
     assert.equal(payload(await call(client, 'run_agent_on_pr', { ...runArgs, pr: '42' })).code, 'invalid_input');
-    const stub = await call(client, 'get_blast_radius');
-    assert.equal(stub.isError, true);
-    assert.equal(payload(stub).code, 'not_implemented');
+    const blast = catalog.tools.find(tool => tool.name === 'get_blast_radius');
+    assert.deepEqual(blast.inputSchema.required, ['repo', 'pr']);
+    const invalid = await call(client, blast.name, { repo: 'owner/project', pr: 0 });
+    assert.equal(invalid.isError, true);
+    assert.equal(payload(invalid).code, 'invalid_input');
+    assert.equal(payload(await call(client, blast.name, { repo: 'owner/project', pr: 42 })).code, 'backend_unavailable');
     assert.equal(payload(await call(client, 'list_agents')).code, 'backend_unavailable');
     await client.close();
     assert.deepEqual(diagnostics, []);
   }
+});
+
+test('blast radius preserves the API map and makes only scoped reads', async t => {
+  const map = blastMap(2);
+  const api = await fakeApi(t, {
+    'GET /repos': [{ id: repoId, full_name: 'owner/project' }],
+    [`GET /repos/${repoId}/pulls/by-number/42`]: { id: prId },
+    [`GET /pulls/${prId}/blast`]: map,
+  });
+  const { client } = await connect(t, api.origin);
+  const args = { repo: 'Owner/Project', pr: 42 };
+  const result = await call(client, 'get_blast_radius', args);
+  assert.equal(result.isError, undefined);
+  const { changed_symbols, downstream, ...metadata } = map;
+  assert.deepEqual(payload(result), {
+    repo: 'owner/project', pr: 42, ...metadata,
+    symbols: changed_symbols.map((symbol, index) => ({
+      ...symbol, callers: downstream[index].callers,
+      endpoints_affected: downstream[index].endpoints_affected, crons_affected: downstream[index].crons_affected,
+    })),
+  });
+  assert.deepEqual(api.requests, [
+    'GET /repos', `GET /repos/${repoId}/pulls/by-number/42`, `GET /pulls/${prId}/blast`,
+  ]);
+  const missing = payload(await call(client, 'get_blast_radius', { ...args, pr: 43 }));
+  assert.equal(missing.code, 'pr_not_found');
+  assert.match(missing.message, /import it in DevDigest Studio/);
+});
+
+function blastMap(size, callerFile = 'src/http.ts') {
+  const changed_symbols = Array.from({ length: size }, (_, index) => ({
+    name: 'helper', kind: 'function', file: `src/helper-${index}.ts`,
+  }));
+  return {
+    changed_symbols,
+    downstream: changed_symbols.map(({ name, file }) => ({
+      symbol: name, symbol_file: file,
+      callers: [{ name: 'handler', file: callerFile, line: 23 }],
+      endpoints_affected: ['GET /items'], crons_affected: ['0 8 * * *'],
+    })),
+    counts: { symbols: size, callers: size, endpoints: 1, crons: 1 },
+    summary: `${size} modified symbols`, indexed_sha: commit, index_status: 'partial',
+    degraded: true, reason: 'index_partial', pr_files_complete: true,
+  };
+}
+
+test('blast radius pages whole groups and invalidates cursors when the map changes', async t => {
+  let map = blastMap(30, `src/${'ü'.repeat(200)}.ts`);
+  const api = await fakeApi(t, {
+    'GET /repos': [{ id: repoId, full_name: 'owner/project' }],
+    [`GET /repos/${repoId}/pulls/by-number/42`]: { id: prId },
+    [`GET /pulls/${prId}/blast`]: ({ send }) => send(map),
+  });
+  const { client } = await connect(t, api.origin, { modern: true });
+  const args = { repo: 'owner/project', pr: 42 };
+  const files = [];
+  let cursor;
+  let firstCursor;
+  do {
+    const response = await call(client, 'get_blast_radius', { ...args, ...(cursor && { cursor }) });
+    assert.ok(Buffer.byteLength(JSON.stringify(response)) <= 16 * 1024);
+    const result = payload(response);
+    assert.deepEqual(result.counts, map.counts);
+    assert.equal(result.reason, 'index_partial');
+    assert.ok(result.symbols.length > 0);
+    files.push(...result.symbols.map(symbol => symbol.file));
+    cursor = result.next_cursor;
+    firstCursor ??= cursor;
+  } while (cursor && files.length < 30);
+  assert.ok(firstCursor);
+  assert.equal(cursor, undefined);
+  assert.deepEqual(files, map.changed_symbols.map(symbol => symbol.file));
+
+  map = { ...map, indexed_sha: earlierCommit };
+  assert.equal(payload(await call(client, 'get_blast_radius', { ...args, cursor: firstCursor })).code, 'invalid_input');
+
+  map = blastMap(1, 'x'.repeat(9000));
+  const oversized = payload(await call(client, 'get_blast_radius', args));
+  assert.equal(oversized.code, 'result_too_large');
+  assert.match(oversized.message, /Studio/);
 });
 
 test('review starts once, waits for findings and reads the same run in a new process', async t => {
