@@ -39,10 +39,38 @@
 }
 
 .groups,
-.group {
+.group,
+.fileSections,
+.fileSection {
   display: grid;
   gap: 8px;
   min-width: 0;
+}
+
+.fileSections {
+  margin-inline-start: 12px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.groupHeader.fileSectionHeader {
+  min-height: 32px;
+  padding-block: 4px;
+  background: var(--bg-surface);
+}
+
+.groupHeader.fileSectionHeader:hover {
+  background: var(--bg-hover);
+}
+
+.roleLabel.fileSectionLabel {
+  font-size: 12px;
+}
+
+.severityCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .groupHeader {

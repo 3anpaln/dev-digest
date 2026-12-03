@@ -17,11 +17,13 @@ export function DiffViewer({
   commenting,
   findingsByFile,
   renderFinding,
+  getDefaultFileOpen,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   findingsByFile?: ReadonlyMap<string, FindingRecord[]>;
   renderFinding?: (finding: FindingRecord) => React.ReactNode;
+  getDefaultFileOpen?: (file: PrFile) => boolean | undefined;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -36,6 +38,7 @@ export function DiffViewer({
           commenting={commenting}
           findings={findingsByFile?.get(f.path)}
           renderFinding={renderFinding}
+          defaultOpen={getDefaultFileOpen?.(f)}
         />
       ))}
     </div>
