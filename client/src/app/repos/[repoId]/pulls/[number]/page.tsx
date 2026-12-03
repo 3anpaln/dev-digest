@@ -138,10 +138,10 @@ export default function PRDetailPage() {
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
         {prId && (tab === "overview" || tab === "findings") && (
-          <IntentCard key={prId} prId={prId} reviewRunning={reviewRunning} revision={revision} />
+          <IntentCard key={`intent:${prId}`} prId={prId} reviewRunning={reviewRunning} revision={revision} />
         )}
         {prId && tab === "overview" && (
-          <OverviewTab key={prId} prBody={pr.body} prId={prId} revision={revision} repoId={repoId} repoFullName={repoFullName} />
+          <OverviewTab key={`overview:${prId}`} prBody={pr.body} prId={prId} revision={revision} repoId={repoId} repoFullName={repoFullName} />
         )}
 
         {tab === "findings" && (
@@ -172,7 +172,7 @@ export default function PRDetailPage() {
 
         {tab === "diff" && (
           <DiffTab
-            key={prId}
+            key={`diff:${prId}`}
             prId={prId}
             filesCount={pr.files_count}
             files={pr.files}
