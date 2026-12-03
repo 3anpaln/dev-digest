@@ -1,17 +1,51 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest } from '@devdigest/shared';
+import { RunRequest, Severity, Verdict } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
+import { z } from 'zod';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { ReviewService } from './service.js';
+
+const RunFindingsQuery = z.object({
+  severity: Severity.optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+  cursor: z.string().min(1).max(512).regex(/^[A-Za-z0-9_-]+$/).optional(),
+  finding_id: z.string().uuid().optional(),
+}).strict().refine(
+  (query) => !query.finding_id || (query.severity === undefined && query.limit === undefined && query.cursor === undefined),
+  { message: 'Request finding_id by itself without severity, limit, or cursor', path: ['finding_id'] },
+);
+
+const RunFindingsResponse = z.discriminatedUnion('status', [
+  z.object({ run_id: z.string().uuid(), status: z.enum(['running', 'failed', 'cancelled']) }),
+  z.object({
+    run_id: z.string().uuid(),
+    status: z.literal('done'),
+    verdict: Verdict.nullable(),
+    counts: z.object({ critical: z.number(), warning: z.number(), suggestion: z.number() }),
+    findings: z.array(z.object({
+      id: z.string().uuid(),
+      severity: Severity,
+      title: z.string(),
+      file: z.string(),
+      start_line: z.number().int(),
+      end_line: z.number().int(),
+      cursor: z.string().optional(),
+      rationale: z.string().optional(),
+      suggestion: z.string().nullable().optional(),
+    })).max(50),
+    next_cursor: z.string().optional(),
+  }),
+]);
 
 /**
  * reviews module.
  *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
+ *   GET    /runs/:id/findings                          → saved verdict + bounded findings for the run
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
  */
@@ -128,6 +162,13 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
   });
 
   // ---- Reads --------------------------------------------------------------
+  app.get('/runs/:id/findings', {
+    schema: { params: IdParams, querystring: RunFindingsQuery, response: { 200: RunFindingsResponse } },
+  }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return service.getRunFindings(workspaceId, req.params.id, req.query);
+  });
+
   app.get('/pulls/:id/reviews', { schema: { params: IdParams } }, async (req) => {
     const { workspaceId } = await getContext(container, req);
     return service.reviewsForPull(workspaceId, req.params.id);

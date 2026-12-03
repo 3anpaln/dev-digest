@@ -21,6 +21,8 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
+import { readRunFindings } from './repository/run-findings.repo.js';
+import type { RunFindingSelection } from './run-findings.js';
 
 export class ReviewRepository {
   constructor(private db: Db) {}
@@ -169,5 +171,9 @@ export class ReviewRepository {
 
   getRunTrace(workspaceId: string, runId: string): Promise<RunTrace | undefined> {
     return runRepo.getRunTrace(this.db, workspaceId, runId);
+  }
+
+  readRunFindings(workspaceId: string, runId: string, selection: RunFindingSelection) {
+    return readRunFindings(this.db, workspaceId, runId, selection);
   }
 }

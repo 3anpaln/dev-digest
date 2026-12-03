@@ -10,6 +10,7 @@ import { loggedCost } from '../pulls/latest-run.js';
 import { reviewToDto } from './helpers.js';
 import { wrapUntrusted } from '@devdigest/reviewer-core';
 import { isStudioSkill } from '../skills/repository.js';
+import { getRunFindings, type RunFindingQuery } from './run-findings.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
 // './service.js' (these previously lived here; logic now in ./helpers.ts).
@@ -195,5 +196,12 @@ export class ReviewService {
     const trace = await this.repo.getRunTrace(workspaceId, runId);
     if (!trace) return undefined;
     return { ...trace, stats: { ...trace.stats, cost_usd: loggedCost(trace.log, runId) } };
+  }
+
+  getRunFindings(workspaceId: string, runId: string, query: RunFindingQuery) {
+    return getRunFindings(
+      (workspace, run, selection) => this.repo.readRunFindings(workspace, run, selection),
+      workspaceId, runId, query,
+    );
   }
 }

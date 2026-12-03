@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Use when explicitly asked for read-only project research, public web research, or both.
+description: Research agent that looks for information inside the repository (code, configs, git history, docs) and/or in external sources (web search, third-party library docs, standards). Use it when you need fact-finding backed by evidence and references, not code edits. Never modifies files.
 model: haiku
 tools: Read, Grep, Glob, WebSearch, WebFetch
 ---
