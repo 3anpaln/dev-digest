@@ -101,6 +101,105 @@ it("shows the ranked impact tree on an Overview without a description and links 
   );
 });
 
+it("switches from Tree to a file-linked Graph using the same impact response", async () => {
+  const fetch = vi.fn(async () => Response.json({
+    ...populated,
+    caller_file_facts: [
+      { file: "src/api/items.ts", endpoints: ["GET /api/items"], crons: [] },
+      { file: "src/jobs/reset buckets.ts", endpoints: [], crons: ["0 1 * * *"] },
+    ],
+  } satisfies BlastRadiusResponse));
+  vi.stubGlobal("fetch", fetch);
+  renderOverview();
+
+  const tree = await screen.findByRole("button", { name: "Tree" });
+  expect(tree).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: /bucketKey/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Graph" }));
+  const details = screen.getByRole("region", { name: "Blast radius details" });
+  expect(details).toHaveAttribute("tabindex", "0");
+  expect(within(details).queryByRole("button", { name: /rateLimit/ })).not.toBeInTheDocument();
+  const graph = within(details).getByRole("group", { name: "Blast radius graph" });
+  const [apiFile, cronFile] = within(graph).getAllByRole("list", { name: "Caller files" })[0]!.children;
+  expect(within(apiFile as HTMLElement).getByText("GET /api/items")).toBeVisible();
+  expect(within(apiFile as HTMLElement).queryByText("0 1 * * *")).not.toBeInTheDocument();
+  expect(within(cronFile as HTMLElement).getByText("0 1 * * *")).toBeVisible();
+  expect(within(cronFile as HTMLElement).queryByText("GET /api/items")).not.toBeInTheDocument();
+  expect(within(graph).getByRole("link", { name: "items:23" })).toHaveAttribute(
+    "href", `https://github.com/acme/payments-api/blob/${indexedSha}/src/api/items.ts#L23`,
+  );
+
+  fireEvent.change(within(graph).getByRole("combobox", { name: "Changed symbol" }), {
+    target: { value: JSON.stringify(["src/helper.ts", "bucketKey"]) },
+  });
+  expect(within(graph).queryByRole("link", { name: "items:23" })).not.toBeInTheDocument();
+  expect(within(graph).getByRole("link", { name: "reset:12" })).toBeVisible();
+  fireEvent.click(tree);
+  expect(screen.getByRole("button", { name: /bucketKey/ })).toHaveAttribute("aria-expanded", "true");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+const unused = {
+  symbol: "unusedHelper",
+  symbol_file: "src/helper.ts",
+  callers: [],
+  endpoints_affected: [],
+  crons_affected: [],
+};
+
+it("shares the zero-caller filter between Tree and Graph without changing summary totals", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    ...populated,
+    downstream: [...populated.downstream, unused],
+    counts: { ...populated.counts, symbols: 3 },
+  })));
+  renderOverview();
+
+  const filter = await screen.findByRole("checkbox", { name: "Show symbols without indexed callers (1)" });
+  expect(filter).not.toBeChecked();
+  expect(screen.getByRole("list", { name: "Impact summary" })).toHaveTextContent("3 modified symbols");
+  expect(screen.queryByRole("button", { name: /unusedHelper/ })).not.toBeInTheDocument();
+  fireEvent.click(filter);
+  expect(screen.getByRole("button", { name: /unusedHelper/ })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Graph" }));
+  const selector = screen.getByRole("combobox", { name: "Changed symbol" });
+  expect(within(selector).getByRole("option", { name: /unusedHelper/ })).toBeInTheDocument();
+  fireEvent.change(selector, { target: { value: JSON.stringify([unused.symbol_file, unused.symbol]) } });
+  const graph = screen.getByRole("group", { name: "Blast radius graph" });
+  expect(within(graph).getByText("No indexed callers found for this symbol.")).toBeVisible();
+  fireEvent.click(filter);
+  expect(within(selector).queryByRole("option", { name: /unusedHelper/ })).not.toBeInTheDocument();
+  expect(selector).toHaveDisplayValue("rateLimit · src/helper.ts");
+});
+
+it("keeps the empty state and reveal control when all symbols have zero indexed callers", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    ...empty,
+    downstream: [unused],
+    counts: { ...empty.counts, symbols: 1 },
+  })));
+  renderOverview();
+
+  const filter = await screen.findByRole("checkbox", { name: "Show symbols without indexed callers (1)" });
+  expect(screen.getByText("No downstream callers found for this pull request.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Graph" }));
+  expect(screen.getByText("No downstream callers to graph.")).toBeVisible();
+  fireEvent.click(filter);
+  const graph = screen.getByRole("group", { name: "Blast radius graph" });
+  expect(within(graph).getByText("No indexed callers found for this symbol.")).toBeVisible();
+});
+
+it("shows older responses' runtime facts at the symbol level in Graph", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(populated)));
+  renderOverview();
+  fireEvent.click(await screen.findByRole("button", { name: "Graph" }));
+  const graph = screen.getByRole("group", { name: "Blast radius graph" });
+  expect(within(graph).getByText("Impact for this symbol")).toBeVisible();
+  expect(within(graph).getByRole("list", { name: "Caller files" })).not.toHaveTextContent("GET /api/items");
+  expect(within(graph).getByText("GET /api/items")).toBeVisible();
+});
+
 it("distinguishes a request failure, a complete empty map, and incomplete data", async () => {
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json({}, { status: 500 }))

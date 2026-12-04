@@ -11,15 +11,78 @@
 }
 
 .card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
+  max-block-size: min(40rem, 75dvh);
   min-inline-size: 0;
+  container-type: inline-size;
   padding: clamp(16px, 3vw, 24px);
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg-elevated);
   color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.callerFilter {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.callerFilter input {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.viewSwitch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+
+.viewSwitch button {
+  min-block-size: 28px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.viewSwitch button:is(:hover, [aria-pressed="true"]) {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.content {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 4px;
+  margin: -4px;
 }
 
 .heading,
@@ -78,7 +141,7 @@
   flex-shrink: 0;
 }
 
-.tree {
+.tree:not([hidden]) {
   display: grid;
   gap: 8px;
 }
@@ -223,7 +286,240 @@
   font-size: 13px;
 }
 
-.card :is(button, a):focus-visible {
+.card :is(button, a, input, select, .content):focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;
+}
+
+.graph,
+.graphBranches,
+.graphOverview,
+.graphFacts {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.graphSelect {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.graphSelect select {
+  min-inline-size: 0;
+  inline-size: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  font: inherit;
+}
+
+.graphLayout {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+}
+
+.graphRoot,
+.graphCaller {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  font-size: 12px;
+}
+
+.graphRoot {
+  border-color: var(--accent);
+  text-align: center;
+}
+
+.graphRoot code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent-text);
+  font-weight: 650;
+}
+
+.graphPath {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 11px var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.graphOverview > span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.graphBranches,
+.graphCallerLinks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.graphBranch {
+  position: relative;
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--border-strong);
+}
+
+.graphCallerLinks li {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding-block: 2px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+.graphCallerLinks a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-text);
+  text-underline-offset: 2px;
+}
+
+.graphFacts .facts li {
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--bg-elevated);
+}
+
+.graphFacts .facts[data-kind="crons"] li {
+  border-color: var(--warn);
+}
+
+.graphLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.graphLegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.graphLegend li::before {
+  inline-size: 7px;
+  block-size: 7px;
+  flex-shrink: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  content: "";
+}
+
+.graphLegend [data-kind="symbol"]::before,
+.graphLegend [data-kind="endpoint"]::before {
+  color: var(--accent);
+}
+
+.graphLegend [data-kind="symbol"]::before {
+  background: currentColor;
+}
+
+.graphLegend [data-kind="cron"]::before {
+  color: var(--warn);
+}
+
+@container (max-width: 15rem) {
+  .symbolToggle {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .symbolToggle .symbolIcon {
+    display: none;
+  }
+
+  .callerCount {
+    grid-column: 2;
+  }
+
+  .symbolBody {
+    margin-inline-start: 4px;
+    padding-inline-start: 4px;
+  }
+}
+
+@container (max-width: 8rem) {
+  .viewSwitch {
+    display: grid;
+    inline-size: 100%;
+  }
+}
+
+@container (min-width: 28rem) {
+  .graphLayout:has(.graphBranches) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    gap: 16px;
+  }
+
+  .graphLayout:has(.graphBranches) .graphRoot {
+    position: sticky;
+    inset-block-start: 4px;
+    align-self: start;
+  }
+
+  .graphLayout[data-compact="true"] .graphRoot {
+    align-self: center;
+  }
+
+  .graphLayout:has(.graphBranches) .graphRoot::after {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: -17px;
+    inline-size: 16px;
+    border-block-start: 1px solid var(--border-strong);
+    content: "";
+  }
+
+  .graphBranches {
+    border-inline-start: 1px solid var(--border-strong);
+  }
+
+  .graphBranch {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 16px;
+    border: 0;
+    padding-inline-start: 16px;
+  }
+
+  .graphBranch::before,
+  .graphFacts::before {
+    position: absolute;
+    inset-block-start: 50%;
+    inline-size: 16px;
+    border-block-start: 1px solid var(--border-strong);
+    content: "";
+  }
+
+  .graphBranch::before { inset-inline-start: 0; }
+  .graphFacts { position: relative; }
+  .graphFacts::before { inset-inline-start: -16px; }
 }

@@ -45,6 +45,11 @@ export type BlastRadius = z.infer<typeof BlastRadius>;
 
 export const BlastRadiusResponse = BlastRadius.extend({
   downstream: z.array(DownstreamImpact.extend({ symbol_file: z.string() })),
+  caller_file_facts: z.array(z.object({
+    file: z.string(),
+    endpoints: z.array(z.string()),
+    crons: z.array(z.string()),
+  })).optional(),
   counts: z.object({
     symbols: z.number().int().nonnegative(),
     callers: z.number().int().nonnegative(),

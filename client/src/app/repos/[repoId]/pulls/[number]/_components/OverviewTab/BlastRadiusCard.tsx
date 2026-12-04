@@ -1,10 +1,12 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import { Button, Icon } from "@devdigest/ui";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
 import { useBlastRadius } from "../../../../../../../lib/hooks/blast-radius";
 import { useBlastResync } from "./useBlastResync";
+import { ImpactFacts } from "./BlastImpactFacts";
+import { BlastRadiusGraph } from "./BlastRadiusGraph";
 import styles from "./overview.module.css";
 
 const metrics = {
@@ -28,20 +30,6 @@ function BlastSummary({ counts }: { counts: BlastRadiusResponse["counts"] }) {
           </li>
         );
       })}
-    </ul>
-  );
-}
-
-function ImpactFacts({ kind, facts }: { kind: "endpoints" | "crons"; facts: string[] }) {
-  const t = useTranslations("blast");
-  if (facts.length === 0) return null;
-
-  const FactIcon = metrics[kind];
-  return (
-    <ul className={styles.facts} aria-label={t(`facts.${kind}`)} data-kind={kind}>
-      {facts.map((fact) => (
-        <li key={fact}><FactIcon size={14} aria-hidden="true" />{fact}</li>
-      ))}
     </ul>
   );
 }
@@ -106,7 +94,14 @@ export function BlastRadiusCard({ prId, revision, repoId, repoFullName }: {
 }) {
   const t = useTranslations("blast");
   const titleId = useId();
+  const content = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<"tree" | "graph">("tree");
+  const [showWithoutCallers, setShowWithoutCallers] = useState(false);
   const { data, isLoading, isError, refetch } = useBlastRadius(prId, revision);
+  const impacts = data?.downstream ?? [];
+  const withCallers = impacts.filter(({ callers }) => callers.length > 0);
+  const withoutCallersCount = impacts.length - withCallers.length;
+  const visibleImpacts = showWithoutCallers ? impacts : withCallers;
   const reason = data?.degraded ? data.reason ?? "no_data" : null;
   const canResync = reason === "index_partial" || reason === "index_failed" || reason === "no_data";
   const { start, busy, phase } = useBlastResync(repoId, canResync, refetch);
@@ -118,47 +113,80 @@ export function BlastRadiusCard({ prId, revision, repoId, repoFullName }: {
         <h2 id={titleId}>{t("title")}</h2>
       </header>
 
-      {isLoading && <p className={styles.muted} role="status">{t("loading")}</p>}
-      {isError && (
-        <div className={styles.notice} role="alert">
-          <span>{t("error")}</span>
-          <Button size="sm" type="button" onClick={() => void refetch()}>{t("retry")}</Button>
+      {data && (
+        <div className={styles.toolbar}>
+          <BlastSummary counts={data.counts} />
+          <div className={styles.viewSwitch} role="group" aria-label={t("view.label")}>
+            {(["tree", "graph"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={view === mode}
+                onClick={() => {
+                  if (mode === view) return;
+                  setView(mode);
+                  if (content.current) content.current.scrollTop = 0;
+                }}
+              >
+                {t(`view.${mode}`)}
+              </button>
+            ))}
+          </div>
+          {withoutCallersCount > 0 && (
+            <label className={styles.callerFilter}>
+              <input
+                type="checkbox"
+                checked={showWithoutCallers}
+                onChange={(event) => setShowWithoutCallers(event.target.checked)}
+              />
+              {t("showWithoutCallers", { count: withoutCallersCount })}
+            </label>
+          )}
         </div>
       )}
 
-      {data && (
-        <>
-          <BlastSummary counts={data.counts} />
-          {(reason || busy) && (
-            <div className={styles.notice}>
-              {reason && <span role="status"><Icon.AlertTriangle size={16} aria-hidden="true" />{t(`index.${reason}`)}</span>}
-              {(canResync || busy) && (
-                <Button size="sm" type="button" icon="RefreshCw" disabled={busy} onClick={() => void start()}>
-                  {t("resync.action")}
-                </Button>
-              )}
-            </div>
-          )}
-          {phase && <p className={styles.muted} role={phase === "failed" ? "alert" : "status"}>{t(`resync.${phase}`)}</p>}
-          {!data.pr_files_complete && <p className={styles.notice} role="status">{t("incompleteFiles")}</p>}
-          {!reason && data.pr_files_complete && data.counts.callers === 0 && (
-            <p className={styles.muted} role="status">{t("noDownstream")}</p>
-          )}
-          {data.downstream.length > 0 && (
-            <ul className={styles.tree}>
-              {data.downstream.map((impact, index) => (
-                <SymbolRow
-                  key={JSON.stringify([impact.symbol_file, impact.symbol])}
-                  impact={impact}
-                  initiallyOpen={index === 0}
-                  repoFullName={repoFullName}
-                  indexedSha={data.indexed_sha}
-                />
-              ))}
-            </ul>
-          )}
-        </>
-      )}
+      <div ref={content} className={styles.content} role="region" aria-label={t("details")} tabIndex={data ? 0 : undefined}>
+        {isLoading && <p className={styles.muted} role="status">{t("loading")}</p>}
+        {isError && (
+          <div className={styles.notice} role="alert">
+            <span>{t("error")}</span>
+            <Button size="sm" type="button" onClick={() => void refetch()}>{t("retry")}</Button>
+          </div>
+        )}
+        {data && (
+          <>
+            {(reason || busy) && (
+              <div className={styles.notice}>
+                {reason && <span role="status"><Icon.AlertTriangle size={16} aria-hidden="true" />{t(`index.${reason}`)}</span>}
+                {(canResync || busy) && (
+                  <Button size="sm" type="button" icon="RefreshCw" disabled={busy} onClick={() => void start()}>
+                    {t("resync.action")}
+                  </Button>
+                )}
+              </div>
+            )}
+            {phase && <p className={styles.muted} role={phase === "failed" ? "alert" : "status"}>{t(`resync.${phase}`)}</p>}
+            {!data.pr_files_complete && <p className={styles.notice} role="status">{t("incompleteFiles")}</p>}
+            {view === "tree" && !reason && data.pr_files_complete && data.counts.callers === 0 && (
+              <p className={styles.muted} role="status">{t("noDownstream")}</p>
+            )}
+            {visibleImpacts.length > 0 && (
+              <ul className={styles.tree} hidden={view !== "tree"}>
+                {visibleImpacts.map((impact, index) => (
+                  <SymbolRow
+                    key={JSON.stringify([impact.symbol_file, impact.symbol])}
+                    impact={impact}
+                    initiallyOpen={index === 0}
+                    repoFullName={repoFullName}
+                    indexedSha={data.indexed_sha}
+                  />
+                ))}
+              </ul>
+            )}
+            {view === "graph" && <BlastRadiusGraph data={data} impacts={visibleImpacts} repoFullName={repoFullName} />}
+          </>
+        )}
+      </div>
     </section>
   );
 }
