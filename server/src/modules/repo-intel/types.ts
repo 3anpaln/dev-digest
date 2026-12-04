@@ -22,6 +22,8 @@
  * while still guaranteeing every consumer can fall back without throwing.
  */
 
+import type { DbTransaction } from '../../db/client.js';
+
 export type IndexStatus = 'full' | 'partial' | 'degraded' | 'failed';
 
 export type DegradedReason =
@@ -149,7 +151,8 @@ export interface RepoIntel {
   getIndexState(repoId: string): Promise<IndexState>;
 
   // --- Reads --------------------------------------------------------------
-  getBlastRadius(repoId: string, changedFiles: string[]): Promise<BlastResult>;
+  /** With a caller-owned snapshot, read failures propagate so the caller can handle rollback. */
+  getBlastRadius(repoId: string, changedFiles: string[], tx?: DbTransaction): Promise<BlastResult>;
   getRepoMap(repoId: string, tokenBudget?: number): Promise<RepoMapResult>;
   getFileRank(repoId: string, paths: string[]): Promise<FileRankRow[]>;
   getSymbolsInFiles(repoId: string, paths: string[]): Promise<SymbolRow[]>;

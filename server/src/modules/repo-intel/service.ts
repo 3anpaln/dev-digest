@@ -17,6 +17,7 @@
  * deps are imported here — those land later and plug into this same shell.
  */
 import type { RepoRef } from '@devdigest/shared';
+import type { DbTransaction } from '../../db/client.js';
 import type { Container } from '../../platform/container.js';
 import {
   parseImports,
@@ -202,13 +203,15 @@ export class RepoIntelService implements RepoIntel {
   // -------------------------------------------------------------------------
 
   /** Serve impact from a consistent view of the persisted index. */
-  async getBlastRadius(repoId: string, changedFiles: string[]): Promise<BlastResult> {
+  async getBlastRadius(repoId: string, changedFiles: string[], tx?: DbTransaction): Promise<BlastResult> {
     if (!this.container.config.repoIntelEnabled) return emptyBlast('degraded', 'flag_off');
+    const read = async (repository: RepoIntelRepository) => {
+      const state = await readPublishedIndexState(repository, repoId);
+      return readIndexedBlast(repository, repoId, changedFiles, state);
+    };
+    if (tx) return read(new RepoIntelRepository(tx));
     try {
-      return await this.repo.readSnapshot(async (repository) => {
-        const state = await readPublishedIndexState(repository, repoId);
-        return readIndexedBlast(repository, repoId, changedFiles, state);
-      });
+      return await this.repo.readSnapshot(read);
     } catch {
       return emptyBlast('failed', 'index_failed');
     }

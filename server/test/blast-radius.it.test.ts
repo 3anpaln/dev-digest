@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { BlastRadiusResponse } from '@devdigest/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
@@ -87,8 +87,13 @@ describeWithDocker('GET /pulls/:id/blast', () => {
       await expect(app.container.repoIntel.indexRepo(repo!.id)).resolves.toMatchObject({ status: 'full' });
       expect(buildEdges).toHaveBeenCalledOnce();
 
+      const transaction = vi.spyOn(db, 'transaction');
       const url = `/pulls/${saved!.id}/blast`;
       const response = await app.inject({ url });
+      expect(transaction).toHaveBeenCalledOnce();
+      expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: 'repeatable read', accessMode: 'read only',
+      });
       expect(response.statusCode).toBe(200);
       const map = BlastRadiusResponse.parse(response.json());
       expect(map).toMatchObject({
@@ -105,12 +110,24 @@ describeWithDocker('GET /pulls/:id/blast', () => {
       });
       expect(getPullRequest).not.toHaveBeenCalled();
 
+      transaction.mockClear();
       const coldResponse = await app.inject({ url: `/pulls/${cold!.id}/blast` });
+      expect(transaction).toHaveBeenCalledTimes(2);
       expect(coldResponse.statusCode).toBe(200);
       expect(coldResponse.json()).toEqual({ ...map, pr_files_complete: false });
       expect(getPullRequest).toHaveBeenCalledOnce();
       expect(getPullRequest).toHaveBeenCalledWith({ owner: 'test', name: 'blast' }, cold!.number);
       expect(await db.select().from(t.prFiles).where(eq(t.prFiles.prId, cold!.id))).toEqual([]);
+
+      const readBlast = vi.spyOn(app.container.repoIntel, 'getBlastRadius').mockImplementationOnce(async (_repoId, _files, tx) => {
+        if (!tx) throw new Error('Missing caller-owned transaction');
+        await tx.execute(sql`select 1 / 0`);
+        throw new Error('Expected PostgreSQL to reject the index read');
+      });
+      const failedRead = await app.inject({ url });
+      expect(readBlast.mock.calls[0]?.[2]).toBeDefined();
+      expect(failedRead.statusCode).toBe(200);
+      expect(failedRead.json()).toMatchObject({ reason: 'index_failed', pr_files_complete: true, downstream: [] });
 
       const [active] = await db.insert(t.jobs).values({
         workspaceId, kind: RESYNC_JOB_KIND, payload: { repoId: repo!.id }, status: 'running', startedAt: new Date(),

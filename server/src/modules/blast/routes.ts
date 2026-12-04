@@ -1,11 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { BlastRadiusResponse } from '@devdigest/shared';
-import { NotFoundError } from '../../platform/errors.js';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
-import { readPullFileSnapshot } from '../pulls/snapshot.js';
-import { buildBlastRadius } from './service.js';
+import { buildBlastRadius, readSavedBlast } from './service.js';
 
 export default async function blastRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
@@ -15,8 +13,7 @@ export default async function blastRoutes(appBase: FastifyInstance) {
     schema: { params: IdParams, response: { 200: BlastRadiusResponse } },
   }, async (req) => {
     const { workspaceId } = await getContext(container, req);
-    const pull = await readPullFileSnapshot(container.db, workspaceId, req.params.id);
-    if (!pull) throw new NotFoundError('Pull request not found');
+    const { pull, result: savedResult } = await readSavedBlast(container, workspaceId, req.params.id);
 
     let { files, complete } = pull;
     if (!complete) {
@@ -30,7 +27,7 @@ export default async function blastRoutes(appBase: FastifyInstance) {
       }
     }
 
-    const result = await container.repoIntel.getBlastRadius(pull.repoId, files);
+    const result = savedResult ?? await container.repoIntel.getBlastRadius(pull.repoId, files);
     req.log.info({
       prId: req.params.id,
       repoId: pull.repoId,

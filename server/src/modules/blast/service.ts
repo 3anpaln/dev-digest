@@ -1,5 +1,26 @@
 import type { BlastRadiusResponse } from '@devdigest/shared';
+import type { Container } from '../../platform/container.js';
+import { NotFoundError } from '../../platform/errors.js';
+import { readPullFileSnapshot } from '../pulls/snapshot.js';
+import { emptyBlast } from '../repo-intel/blast.js';
 import type { BlastResult } from '../repo-intel/types.js';
+
+export async function readSavedBlast(container: Container, workspaceId: string, prId: string) {
+  let pull: Awaited<ReturnType<typeof readPullFileSnapshot>>;
+  try {
+    return await container.db.transaction(async (tx) => {
+      pull = await readPullFileSnapshot(tx, workspaceId, prId);
+      if (!pull) throw new NotFoundError('Pull request not found');
+      // End the transaction before the caller tries GitHub for missing files.
+      const result = pull.complete ? await container.repoIntel.getBlastRadius(pull.repoId, pull.files, tx) : null;
+      return { pull, result };
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  } catch (error) {
+    // A SQL error can abort the transaction, so degrade only after rollback.
+    if (!pull?.complete) throw error;
+    return { pull, result: emptyBlast('failed', 'index_failed') };
+  }
+}
 
 export function buildBlastRadius(result: BlastResult, prFilesComplete: boolean): BlastRadiusResponse {
   const groups = new Map(result.changedSymbols.map((symbol) => [
