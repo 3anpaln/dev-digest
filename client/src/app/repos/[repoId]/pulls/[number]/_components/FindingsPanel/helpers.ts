@@ -1,5 +1,6 @@
 import type { FindingRecord, Severity } from "@devdigest/shared";
-import { LOW_CONFIDENCE_THRESHOLD, SEVERITY_ORDER } from "./constants";
+import { SEVERITY_ORDER } from "@/lib/finding-severity";
+import { LOW_CONFIDENCE_THRESHOLD } from "./constants";
 
 export function visibleFindings(
   findings: FindingRecord[],

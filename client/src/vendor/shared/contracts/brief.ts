@@ -43,6 +43,22 @@ export const BlastRadius = z.object({
 });
 export type BlastRadius = z.infer<typeof BlastRadius>;
 
+export const BlastRadiusResponse = BlastRadius.extend({
+  downstream: z.array(DownstreamImpact.extend({ symbol_file: z.string() })),
+  counts: z.object({
+    symbols: z.number().int().nonnegative(),
+    callers: z.number().int().nonnegative(),
+    endpoints: z.number().int().nonnegative(),
+    crons: z.number().int().nonnegative(),
+  }),
+  index_status: z.enum(['full', 'partial', 'degraded', 'failed']),
+  degraded: z.boolean(),
+  reason: z.enum(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data']).nullable(),
+  indexed_sha: z.string().nullable(),
+  pr_files_complete: z.boolean(),
+});
+export type BlastRadiusResponse = z.infer<typeof BlastRadiusResponse>;
+
 // ---- Risks ----
 export const RiskSeverity = z.enum(['high', 'medium', 'low']);
 export type RiskSeverity = z.infer<typeof RiskSeverity>;

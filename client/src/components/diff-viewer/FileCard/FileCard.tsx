@@ -33,16 +33,16 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting, findings, renderFinding }: {
+export function FileCard({ file, commenting, findings, renderFinding, defaultOpen }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: FindingRecord[];
   renderFinding?: (finding: FindingRecord) => React.ReactNode;
+  defaultOpen?: boolean;
 }) {
   const t = useTranslations();
-  const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
-  );
+  const [openOverride, setOpenOverride] = React.useState<boolean>();
+  const open = openOverride ?? defaultOpen ?? ((file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES);
   const { lines, renderedKeys } = React.useMemo(() => {
     const lines = parsePatch(file.patch);
     return { lines, renderedKeys: new Set(lines.flatMap(keysForLine)) };
@@ -76,7 +76,7 @@ export function FileCard({ file, commenting, findings, renderFinding }: {
 
   return (
     <div style={s.fileCard}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
+      <button type="button" aria-expanded={open} onClick={() => setOpenOverride(!open)} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} aria-hidden />
         <Icon.FileText size={14} style={s.fileIcon} aria-hidden />
         <span style={s.fileIdentity}>

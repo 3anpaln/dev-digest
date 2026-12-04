@@ -19,3 +19,4 @@ The [planner](../docs/development-agents.md#planner) saves its Markdown specific
 - [Conventions Extractor](conventions-extractor.md)
 - [PR Intent Layer](intent-layer.md)
 - [Smart Diff](smart-diff.md)
+- [PR Blast radius](blast-radius.md)

@@ -13,14 +13,16 @@
  * raw-SQL probes below MUST swallow `undefined_table` (Postgres 42P01) so the
  * facade keeps returning degraded — never throws.
  */
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
 import type { DegradedReason, FileRankRow, IndexState, IndexStatus } from './types.js';
+import { INDEX_JOB_KIND, INDEXER_VERSION, REFRESH_JOB_KIND, RESYNC_JOB_KIND } from './constants.js';
 
 /** Chunk size for batched inserts — same value blast already uses. */
 const INSERT_CHUNK_SIZE = 500;
+const INDEX_JOB_KINDS = [INDEX_JOB_KIND, REFRESH_JOB_KIND, RESYNC_JOB_KIND];
 
 /** Row shape the indexer pipeline buffers up before persistence. */
 export interface IndexerSymbolRow {
@@ -126,12 +128,40 @@ export interface FullSymbolRow {
 export interface ResolvedCallerRow {
   fromPath: string;
   toSymbol: string;
+  declFile: string | null;
   line: number;
   rank: number;
 }
 
 export class RepoIntelRepository {
   constructor(private db: Db) {}
+
+  readSnapshot<T>(read: (repository: RepoIntelRepository) => Promise<T>): Promise<T> {
+    return this.db.transaction((tx) => read(new RepoIntelRepository(tx)), {
+      isolationLevel: 'repeatable read',
+      accessMode: 'read only',
+    });
+  }
+
+  /** Called before a studio starts accepting requests and scheduling new index jobs. */
+  async markInterruptedPublications(): Promise<void> {
+    await this.db.update(t.jobs).set({
+      status: 'failed', finishedAt: new Date(), error: 'Index worker interrupted by server restart',
+    }).where(and(inArray(t.jobs.kind, INDEX_JOB_KINDS), eq(t.jobs.status, 'running')));
+  }
+
+  async getIndexPublicationStatus(repoId: string, indexedAt = new Date(0), includeRunning = true) {
+    const failedSinceIndex = and(eq(t.jobs.status, 'failed'), gte(t.jobs.finishedAt, indexedAt));
+    const [job] = await this.db.select({ status: t.jobs.status }).from(t.jobs)
+      .where(and(
+        inArray(t.jobs.kind, INDEX_JOB_KINDS),
+        sql`${t.jobs.payload}->>'repoId' = ${repoId}`,
+        includeRunning ? or(eq(t.jobs.status, 'running'), failedSinceIndex) : failedSinceIndex,
+      ))
+      .orderBy(desc(eq(t.jobs.status, 'running')))
+      .limit(1);
+    return job?.status;
+  }
 
   async getRepoBasics(repoId: string): Promise<RepoBasics | null> {
     const [row] = await this.db
@@ -212,13 +242,17 @@ export class RepoIntelRepository {
       const stats = (row.stats ?? {}) as Record<string, unknown>;
       const durationMs = typeof stats.durationMs === 'number' ? stats.durationMs : 0;
       const reason = typeof stats.reason === 'string' ? stats.reason : undefined;
-      // A persisted row is the "real" index state. We only mark it `degraded`
-      // when the indexer itself stamped status='degraded'|'failed' (e.g. the
-      // graph fell over). 'partial' is still a working index — no degraded flag.
-      const isDegraded = row.status === 'degraded' || row.status === 'failed';
+      const bounded = typeof stats.bounded === 'number' && stats.bounded > 0;
+      const tooLarge = bounded || stats.degradedReason === 'repo_too_large';
+      const skippedLargeFiles = typeof stats.skippedTooLarge === 'number' && stats.skippedTooLarge > 0;
+      const needsRebuild = row.indexerVersion !== INDEXER_VERSION;
+      const status = row.status === 'full' && (tooLarge || skippedLargeFiles || needsRebuild)
+        ? 'partial'
+        : row.status as IndexStatus;
+      const isDegraded = status === 'degraded' || status === 'failed';
       return {
         repoId,
-        status: row.status as IndexStatus,
+        status,
         filesIndexed: row.filesIndexed,
         filesSkipped: row.filesSkipped,
         durationMs,
@@ -227,7 +261,7 @@ export class RepoIntelRepository {
         indexerVersion: row.indexerVersion,
         updatedAt: row.updatedAt,
         degraded: isDegraded ? true : undefined,
-        degradedReason: isDegraded
+        degradedReason: tooLarge ? 'repo_too_large' : isDegraded
           ? ((stats.degradedReason as DegradedReason | undefined) ?? 'index_failed')
           : undefined,
       };
@@ -510,6 +544,7 @@ export class RepoIntelRepository {
       .select({
         fromPath: t.references.fromPath,
         toSymbol: t.references.toSymbol,
+        declFile: t.references.declFile,
         line: t.references.line,
         rank: t.fileRank.rank,
       })
@@ -526,6 +561,7 @@ export class RepoIntelRepository {
           eq(t.references.repoId, repoId),
           inArray(t.references.declFile, declFiles),
           inArray(t.references.toSymbol, names),
+          ne(t.references.fromPath, t.references.declFile),
         ),
       );
   }

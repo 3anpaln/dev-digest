@@ -26,9 +26,9 @@ flowchart LR
   MAP --> DB
 ```
 
-Full vs incremental indexing lives in `pipeline/{full,incremental}.ts`; an
-unindexed or partially-indexed repo degrades gracefully (the facade returns empty
-results rather than throwing).
+Full and incremental indexing live in `pipeline/{full,incremental}.ts`.
+Blast radius preserves available results from a partial index and includes a reason
+when coverage is incomplete. A newer index format requires a rebuild on the next refresh or resync.
 
 ## Facade (`repoIntel.*`)
 
@@ -42,12 +42,18 @@ touch the pipeline internals:
 - `getUnresolvedReferences(repoId, …)` → phantom-symbol detection (used by L06).
 - `getConventionSamples(repoId)` → top-ranked files for convention extraction (L02).
 
-In the starter, only `getRepoMap` / `getFileRank` / `getCallerSignatures` are
-wired — into `modules/reviews/run-executor.ts`, which adds the repo map and a
-high-blast-radius note to the prompt. Toggled by `REPO_INTEL_ENABLED` (global)
-and a per-agent `repo_intel` flag.
+`modules/reviews/run-executor.ts` uses `getRepoMap`, `getFileRank`, and
+`getCallerSignatures` to add repository context to a review. The global
+`REPO_INTEL_ENABLED` setting and per-agent `repo_intel` flag control review context.
 
 ## Routes
 
 - `GET /repos/:id/index-state` — index status (drives the **Indexed** badge).
-- `POST /repos/:id/resync` — enqueue a re-index.
+- `POST /repos/:id/resync` — fetch the default branch and queue an incremental
+  refresh or a rebuild for an incomplete index.
+- `GET /pulls/:id/blast` — build the PR impact map from published index rows.
+  Caller anchors use the indexed commit SHA. `index-state` reports `publishing`
+  while an index worker is active so Studio can wait before refreshing the map.
+
+Studio runs one API and job queue per database. At startup, it marks interrupted
+index workers failed so the next refresh or resync can repair unfinished publication.

@@ -1,0 +1,1 @@
+CREATE INDEX "jobs_repo_publication_idx" ON "jobs" USING btree (("payload"->>'repoId'),"kind","status","finished_at");

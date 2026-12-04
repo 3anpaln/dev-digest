@@ -5,6 +5,7 @@
 import React from "react";
 import { SeverityBadge } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
+import { SEVERITY_ORDER } from "@/lib/finding-severity";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
 import { s, lineRowFor, lineSignFor } from "../styles";
@@ -40,6 +41,10 @@ export function CodeLine({
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
   const showAdd = hover && !!target && !composing;
+  const severities = findings?.length
+    ? [...new Set(findings.map(({ severity }) => severity))]
+        .sort((a, b) => (SEVERITY_ORDER[a] ?? 9) - (SEVERITY_ORDER[b] ?? 9))
+    : null;
 
   return (
     <div
@@ -68,10 +73,10 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
-        {!!findings?.length && (
+        {severities && (
           <span style={s.lineSeverities}>
-            {[...new Set(findings.map((finding) => finding.severity))].map((severity) => (
-              <SeverityBadge key={severity} severity={severity} />
+            {severities.map((severity) => (
+              <SeverityBadge key={severity} severity={severity} label={severity === "CRITICAL" ? "Blocker" : undefined} />
             ))}
           </span>
         )}

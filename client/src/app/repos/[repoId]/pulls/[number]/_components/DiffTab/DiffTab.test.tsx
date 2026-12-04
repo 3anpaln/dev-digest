@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
 import type { FindingRecord, PrFile, PrReviewComment, SmartDiffResponse } from "@devdigest/shared";
@@ -55,20 +55,21 @@ const comment: PrReviewComment = {
   is_outdated: false,
 };
 
-function LoadedDiff() {
+function LoadedDiff({ displayedFiles }: { displayedFiles: PrFile[] }) {
   const { data } = usePrReviews("pr-1");
-  return <DiffTab prId="pr-1" filesCount={2} files={files} revision="head-1" findings={data?.flatMap((r) => r.findings) ?? []} canComment />;
+  return <DiffTab prId="pr-1" filesCount={displayedFiles.length} files={displayedFiles} revision="head-1" findings={data?.flatMap((r) => r.findings) ?? []} canComment />;
 }
 
-function renderDiff() {
+function renderDiff(displayedFiles = files) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
-        <LoadedDiff />
+        <LoadedDiff displayedFiles={displayedFiles} />
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 afterEach(() => {
@@ -100,8 +101,8 @@ it("groups files, anchors findings on the right side, and updates their persiste
   const coreGroup = await screen.findByRole("button", { name: "Core logic 1 file with findings 1 file" });
   const boilerplateGroup = screen.getByRole("button", { name: "Boilerplate 1 file with findings 1 file" });
   expect(coreGroup.compareDocumentPosition(boilerplateGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(coreGroup).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(coreGroup);
+  expect(coreGroup).toHaveAttribute("aria-expanded", "true");
+  expect(boilerplateGroup).toHaveAttribute("aria-expanded", "true");
 
   const file = screen.getByRole("button", { name: /src\/payments.ts/ });
   expect(within(file).getByRole("img", { name: "File has findings" })).toBeVisible();
@@ -125,7 +126,9 @@ it("groups files, anchors findings on the right side, and updates their persiste
   fireEvent.click(file);
   expect(within(file).getByRole("img", { name: "File has findings" })).toBeVisible();
   expect(screen.queryByText(first.title)).not.toBeInTheDocument();
-  fireEvent.click(boilerplateGroup);
+  const lockHeader = screen.getByRole("button", { name: /pnpm-lock.yaml/ });
+  expect(lockHeader).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(lockHeader);
   expect(screen.getByText(absentPatch.title)).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Original order" }));
@@ -136,12 +139,121 @@ it("groups files, anchors findings on the right side, and updates their persiste
   expect(requests.filter((path) => path === "/pulls/pr-1/reviews")).toHaveLength(3);
 });
 
+it("opens groups when findings arrive and prioritizes blockers without disturbing original order", async () => {
+  const plain = { ...core, path: "src/plain.ts", patch: null };
+  const warningA = { ...core, path: "src/z-warning.ts", patch: null };
+  const warningB = { ...core, path: "src/a-warning.ts", patch: null };
+  const suggestion = { ...core, path: "src/suggestion.ts", patch: null };
+  const docs = { ...core, path: "docs/guide.md", patch: null };
+  const wiring = { ...core, path: "src/index.ts", patch: null };
+  const largeLock = { ...lock, additions: 300 };
+  const coreFiles = [plain, warningA, suggestion, warningB, { ...core, additions: 201 }];
+  const displayedFiles = [largeLock, ...coreFiles, docs, wiring];
+  const groupFor = (role: SmartDiffResponse["groups"][number]["role"], roleFiles: PrFile[]) => ({
+    role,
+    files: roleFiles.map(({ path, additions, deletions }) => ({ path, additions, deletions, finding_lines: [] })),
+  });
+  let loadedFindings: FindingRecord[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith("/smart-diff")) {
+      return Response.json({
+        ...grouping,
+        groups: [groupFor("core", coreFiles), groupFor("wiring", [wiring]), groupFor("docs", [docs]), groupFor("boilerplate", [largeLock])],
+      });
+    }
+    return Response.json(path.endsWith("/reviews") ? [{ findings: loadedFindings }] : []);
+  });
+  const client = renderDiff(displayedFiles);
+  const coreGroup = await screen.findByRole("button", { name: "Core logic 5 files" });
+  expect(coreGroup).toHaveAttribute("aria-expanded", "false");
+
+  loadedFindings = [
+    second,
+    first,
+    { ...first, id: "blocker", title: "Block the payment", severity: "CRITICAL", dismissed_at: "2026-12-04" },
+    { ...first, id: "extra-warning", title: "Another warning" },
+    { ...first, id: "warning-a", file: warningA.path, accepted_at: "2026-12-04" },
+    { ...first, id: "warning-b", file: warningB.path },
+    { ...second, id: "suggestion", file: suggestion.path },
+    { ...first, id: "docs", file: docs.path },
+    { ...absentPatch, severity: "CRITICAL" },
+  ];
+  const refreshFindings = () => act(async () => { await client.invalidateQueries({ queryKey: ["reviews", "pr-1"] }); });
+  await refreshFindings();
+  expect(await screen.findByRole("button", { name: "Core logic 4 files with findings 5 files" })).toBe(coreGroup);
+
+  const fileHeader = (path: string) => screen.getByRole("button", { name: new RegExp(path.replaceAll(".", "\\.")) });
+  const expectFileOrder = (orderedFiles: PrFile[]) => {
+    for (const [index, file] of orderedFiles.slice(1).entries()) {
+      expect(fileHeader(orderedFiles[index]!.path).compareDocumentPosition(fileHeader(file.path)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  };
+  expect(coreGroup).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Wiring 1 file" })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { name: "Docs 1 file with findings 1 file" })).toHaveAttribute("aria-expanded", "true");
+  expect(fileHeader(docs.path)).toHaveAttribute("aria-expanded", "false");
+  expect(fileHeader(largeLock.path)).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText(absentPatch.title)).toBeVisible();
+
+  const coreCategory = within(screen.getByRole("group", { name: "Core logic" }));
+  const findingsSection = coreCategory.getByRole("button", { name: /^Findings 4 files/ });
+  const otherFilesSection = coreCategory.getByRole("button", { name: "Other files 1 file" });
+  expect(findingsSection).toHaveAttribute("aria-expanded", "true");
+  expect(otherFilesSection).toHaveAttribute("aria-expanded", "false");
+  expect(coreCategory.queryByRole("button", { name: /src\/plain.ts/ })).not.toBeInTheDocument();
+  fireEvent.click(otherFilesSection);
+  expectFileOrder([core, warningA, warningB, suggestion, plain, docs, largeLock]);
+
+  const docsCategory = within(screen.getByRole("group", { name: "Docs" }));
+  const docsFindings = docsCategory.getByRole("button", { name: /^Findings 1 file/ });
+  expect(within(docsFindings).getAllByRole("img").map((badge) => badge.getAttribute("aria-label"))).toEqual(["1 warning"]);
+  const wiringCategory = within(screen.getByRole("group", { name: "Wiring" }));
+  fireEvent.click(wiringCategory.getByRole("button", { name: "Wiring 1 file" }));
+  expect(fileHeader(wiring.path)).toBeVisible();
+  expect(wiringCategory.queryByRole("button", { name: /^(Findings|Other files)/ })).not.toBeInTheDocument();
+
+  const codeRow = screen.getByText("target row").parentElement!;
+  const annotatedLine = within(codeRow.parentElement!);
+  for (const finding of loadedFindings.slice(0, 4)) {
+    fireEvent.click(annotatedLine.getByRole("button", { name: new RegExp(finding.title) }));
+  }
+  expect(annotatedLine.queryByText(first.rationale)).not.toBeInTheDocument();
+  const badges = within(codeRow).getAllByText(/^(blocker|warning|suggestion)$/i);
+  expect(badges.map((badge) => badge.textContent)).toEqual(["Blocker", "Warning", "Suggestion"]);
+
+  fireEvent.click(findingsSection);
+  expect(findingsSection).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("target row")).not.toBeInTheDocument();
+  expect(within(findingsSection).getAllByRole("img").map((badge) => badge.getAttribute("aria-label")))
+    .toEqual(["1 blocker", "4 warnings", "2 suggestions"]);
+  fireEvent.click(coreGroup);
+  fireEvent.click(fileHeader(largeLock.path));
+  loadedFindings = [...loadedFindings, { ...first, id: "new", file: plain.path }];
+  await refreshFindings();
+  expect(await screen.findByRole("button", { name: "Core logic 5 files with findings 5 files" })).toBe(coreGroup);
+  expect(coreGroup).toHaveAttribute("aria-expanded", "false");
+  expect(fileHeader(largeLock.path)).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(coreGroup);
+  const updatedFindingsSection = coreCategory.getByRole("button", { name: /^Findings 5 files/ });
+  expect(updatedFindingsSection).toHaveAttribute("aria-expanded", "false");
+  expect(within(updatedFindingsSection).getByRole("img", { name: "5 warnings" })).toBeVisible();
+  expect(coreCategory.queryByRole("button", { name: /^Other files/ })).not.toBeInTheDocument();
+  fireEvent.click(updatedFindingsSection);
+  expect(fileHeader(plain.path)).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Original order" }));
+  expect(screen.queryByRole("button", { name: /^Findings \d+ files?/ })).not.toBeInTheDocument();
+  expectFileOrder(displayedFiles);
+});
+
 it("keeps every file reviewable when the grouping response is incomplete", async () => {
   vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/smart-diff")
     ? { ...grouping, groups: [grouping.groups[0]] }
     : []));
   renderDiff();
   expect(await screen.findByText("Smart order is unavailable. Showing original order.")).toBeVisible();
-  expect(screen.getByRole("button", { name: /pnpm-lock.yaml/ })).toBeVisible();
-  expect(screen.getByRole("button", { name: /src\/payments.ts/ })).toBeVisible();
+  const originalLock = screen.getByRole("button", { name: /pnpm-lock.yaml/ });
+  const originalCore = screen.getByRole("button", { name: /src\/payments.ts/ });
+  expect(originalLock.compareDocumentPosition(originalCore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

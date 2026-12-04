@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import settings from './settings/routes.js';
 import repos from './repos/routes.js';
 import pulls from './pulls/routes.js';
+import blast from './blast/routes.js';
 import polling from './polling/routes.js';
 import workspace from './workspace/routes.js';
 import agents from './agents/routes.js';
@@ -20,13 +21,14 @@ import conventions from './conventions/routes.js';
  * bundler, and vitest — native dynamic import() of .ts files is not portable.)
  *
  * This is the starter set. Each later milestone adds its own module here
- * (skills, intent/smart-diff, blast, brief/context/onboarding, eval/ci/hooks,
+ * (skills, intent/smart-diff, brief/context/onboarding, eval/ci/hooks,
  * memory, plugins, …) without touching any other module or the shared schema.
  */
 export const modules: Record<string, FastifyPluginAsync> = {
   settings,
   repos,
   pulls,
+  blast,
   polling,
   workspace,
   agents,

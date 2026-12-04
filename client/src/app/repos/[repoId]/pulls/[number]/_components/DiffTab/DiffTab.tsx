@@ -2,12 +2,13 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { SectionLabel, Button, Icon } from "@devdigest/ui";
+import { SectionLabel, Button, Icon, SeverityBadge } from "@devdigest/ui";
 import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
 import { useSmartDiff } from "@/lib/hooks/core";
+import { SEVERITY_ORDER } from "@/lib/finding-severity";
 import { usePrComments, useCreatePrComment, useFindingAction } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
-import type { FindingRecord, PrFile, SmartDiffRole } from "@devdigest/shared";
+import type { FindingRecord, PrFile, Severity, SmartDiffRole } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard/FindingCard";
 import styles from "./styles.module.css";
 
@@ -22,26 +23,96 @@ interface DiffTabProps {
 }
 
 const orderModes = ["smartOrder", "originalOrder"] as const;
-
-function DiffGroup({ role, filesCount, findingsCount, children }: {
-  role: SmartDiffRole;
-  filesCount: number;
-  findingsCount: number;
+function FileSection({ label, count, open, onToggle, severityCounts, children }: {
+  label: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  severityCounts?: ReadonlyMap<Severity, number>;
   children: React.ReactNode;
 }) {
   const t = useTranslations("prReview.smartDiff");
-  const [open, setOpen] = React.useState(false);
-
   return (
-    <div className={styles.group}>
-      <button type="button" className={styles.groupHeader} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+    <div className={styles.fileSection}>
+      <button type="button" className={`${styles.groupHeader} ${styles.fileSectionHeader}`} aria-expanded={open} onClick={onToggle}>
         <Icon.ChevronRight className={styles.chevron} size={14} aria-hidden />
-        <span className={styles.roleMarker} data-role={role} aria-hidden />
-        <span className={styles.roleLabel}>{t(`${role}Label`)}</span>
-        {findingsCount > 0 && <span className={styles.findingCount}>{t("filesWithFindings", { count: findingsCount })}</span>}
-        <span className={styles.fileCount}>{t("filesCount", { count: filesCount })}</span>
+        <span className={`${styles.roleLabel} ${styles.fileSectionLabel}`}>{label}</span>
+        <span className={styles.fileCount}>{t("filesCount", { count })}</span>
+        {severityCounts && (
+          <span className={styles.severityCounts}>
+            {[...severityCounts].sort(([a], [b]) => (SEVERITY_ORDER[a] ?? 9) - (SEVERITY_ORDER[b] ?? 9)).map(([severity, total]) => {
+              const label = t(`${severity}Count`, { count: total });
+              return (
+                <span key={severity} role="img" aria-label={label} title={label}>
+                  <SeverityBadge severity={severity} count={total} compact />
+                </span>
+              );
+            })}
+          </span>
+        )}
       </button>
       {open && children}
+    </div>
+  );
+}
+
+function DiffGroup({ role, files, findingsByFile, getSeverityRank, viewerProps, open, onToggle }: {
+  role: SmartDiffRole;
+  files: PrFile[];
+  findingsByFile: ReadonlyMap<string, FindingRecord[]>;
+  getSeverityRank: (file: PrFile) => number;
+  viewerProps: Pick<React.ComponentProps<typeof DiffViewer>, "commenting" | "renderFinding">;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const t = useTranslations("prReview.smartDiff");
+  const [findingsOpen, setFindingsOpen] = React.useState(true);
+  const [otherFilesOpen, setOtherFilesOpen] = React.useState(false);
+  const filesWithFindings: PrFile[] = [];
+  const otherFiles: PrFile[] = [];
+  const severityCounts = new Map<Severity, number>();
+
+  for (const file of files) {
+    const findings = findingsByFile.get(file.path);
+    if (!findings?.length) {
+      otherFiles.push(file);
+      continue;
+    }
+    filesWithFindings.push(file);
+    for (const { severity } of findings) {
+      severityCounts.set(severity, (severityCounts.get(severity) ?? 0) + 1);
+    }
+  }
+  filesWithFindings.sort((a, b) => getSeverityRank(a) - getSeverityRank(b));
+  const blockersOnly = role === "docs" || role === "boilerplate";
+  const getDefaultFileOpen = (file: PrFile) => {
+    if (getSeverityRank(file) === SEVERITY_ORDER.CRITICAL) return true;
+    return blockersOnly ? false : undefined;
+  };
+  const groupLabel = t(`${role}Label`);
+  const diffProps = { ...viewerProps, findingsByFile, getDefaultFileOpen };
+
+  return (
+    <div role="group" aria-label={groupLabel} className={styles.group}>
+      <button type="button" className={styles.groupHeader} aria-expanded={open} onClick={onToggle}>
+        <Icon.ChevronRight className={styles.chevron} size={14} aria-hidden />
+        <span className={styles.roleMarker} data-role={role} aria-hidden />
+        <span className={styles.roleLabel}>{groupLabel}</span>
+        {filesWithFindings.length > 0 && <span className={styles.findingCount}>{t("filesWithFindings", { count: filesWithFindings.length })}</span>}
+        <span className={styles.fileCount}>{t("filesCount", { count: files.length })}</span>
+      </button>
+      {open && (filesWithFindings.length > 0 ? (
+        <div className={styles.fileSections}>
+          <FileSection label={t("findingsSection")} count={filesWithFindings.length} open={findingsOpen} onToggle={() => setFindingsOpen((value) => !value)} severityCounts={severityCounts}>
+            <DiffViewer files={filesWithFindings} {...diffProps} />
+          </FileSection>
+          {otherFiles.length > 0 && (
+            <FileSection label={t("otherFilesSection")} count={otherFiles.length} open={otherFilesOpen} onToggle={() => setOtherFilesOpen((value) => !value)}>
+              <DiffViewer files={otherFiles} {...diffProps} />
+            </FileSection>
+          )}
+        </div>
+      ) : <DiffViewer files={files} {...diffProps} />)}
     </div>
   );
 }
@@ -52,6 +123,7 @@ export function DiffTab({ prId, filesCount, files, findings, revision, canCommen
   const create = useCreatePrComment(prId);
   const findingAction = useFindingAction();
   const [order, setOrder] = React.useState<(typeof orderModes)[number]>("smartOrder");
+  const [groupOpenOverrides, setGroupOpenOverrides] = React.useState<Partial<Record<SmartDiffRole, boolean>>>({});
   const wantsSmartOrder = order === "smartOrder" && files.length > 0;
   const smartDiff = useSmartDiff(wantsSmartOrder ? prId : null, revision);
   // Comments start hidden so the diff is clean by default — toggle to reveal.
@@ -59,10 +131,13 @@ export function DiffTab({ prId, filesCount, files, findings, revision, canCommen
 
   const commentCount = comments?.length ?? 0;
   const findingsByFile = new Map<string, FindingRecord[]>();
+  const severityRankByFile = new Map<string, number>();
   for (const finding of findings) {
     const fileFindings = findingsByFile.get(finding.file) ?? [];
     fileFindings.push(finding);
     findingsByFile.set(finding.file, fileFindings);
+    const rank = SEVERITY_ORDER[finding.severity] ?? 9;
+    severityRankByFile.set(finding.file, Math.min(rank, severityRankByFile.get(finding.file) ?? rank));
   }
 
   // The detail response owns patches and GitHub order. Use the role map only
@@ -111,7 +186,8 @@ export function DiffTab({ prId, filesCount, files, findings, revision, canCommen
       }}
     />
   );
-  const viewerProps = { commenting, findingsByFile, renderFinding };
+  const viewerProps = { commenting, renderFinding };
+  const getSeverityRank = (file: PrFile) => severityRankByFile.get(file.path) ?? 9;
 
   return (
     <section>
@@ -153,19 +229,25 @@ export function DiffTab({ prId, filesCount, files, findings, revision, canCommen
       )}
       {grouped ? (
         <div className={styles.groups}>
-          {[...groups].filter(([, groupFiles]) => groupFiles.length > 0).map(([role, groupFiles]) => (
-            <DiffGroup
-              key={role}
-              role={role}
-              filesCount={groupFiles.length}
-              findingsCount={groupFiles.filter((file) => findingsByFile.has(file.path)).length}
-            >
-              <DiffViewer files={groupFiles} {...viewerProps} />
-            </DiffGroup>
-          ))}
+          {[...groups].filter(([, groupFiles]) => groupFiles.length > 0).map(([role, groupFiles]) => {
+            const open = groupOpenOverrides[role] ?? groupFiles.some((file) => findingsByFile.has(file.path));
+
+            return (
+              <DiffGroup
+                key={role}
+                role={role}
+                files={groupFiles}
+                findingsByFile={findingsByFile}
+                getSeverityRank={getSeverityRank}
+                viewerProps={viewerProps}
+                open={open}
+                onToggle={() => setGroupOpenOverrides((previous) => ({ ...previous, [role]: !open }))}
+              />
+            );
+          })}
         </div>
       ) : (
-        <DiffViewer files={files} {...viewerProps} />
+        <DiffViewer files={files} findingsByFile={findingsByFile} {...viewerProps} />
       )}
     </section>
   );

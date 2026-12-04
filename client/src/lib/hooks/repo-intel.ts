@@ -18,6 +18,7 @@ export interface RepoIntelState {
   /** Advances when a resync writes a new index row → the UI's completion signal. */
   lastIndexedSha: string;
   updatedAt: string;
+  publishing?: boolean;
   degraded?: boolean;
   degradedReason?: string;
   reason?: string;
@@ -25,7 +26,7 @@ export interface RepoIntelState {
 
 /** GET /repos/:id/index-state → current repo-intel index state.
     While `poll` is true, refetch on an interval so a running resync's result
-    becomes visible. The caller (ProjectContextView) owns when to stop polling
+    becomes visible. The caller owns when to stop polling
     (the status enum is terminal-only, so completion is detected by watching
     `lastIndexedSha`/`updatedAt` advance, not by status). */
 export function useRepoIntelStatus(repoId: string | null | undefined, poll = false) {
@@ -41,7 +42,11 @@ export function useRepoIntelStatus(repoId: string | null | undefined, poll = fal
 export function useResyncRepoIntel(repoId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<{ status: string }>(`/repos/${repoId}/resync`),
+    mutationFn: async () => {
+      const result = await api.post<{ jobId?: string; degraded?: boolean }>(`/repos/${repoId}/resync`);
+      if (result.degraded || !result.jobId) throw new Error("Repository resync was not queued");
+      return result;
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["repo-intel-state", repoId] });
     },

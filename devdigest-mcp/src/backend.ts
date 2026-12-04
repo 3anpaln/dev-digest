@@ -14,6 +14,21 @@ const finding = z.object({
   cursor: z.string().optional(),
 });
 const count = z.int().nonnegative();
+const blast = z.object({
+  changed_symbols: z.array(z.object({ name: z.string(), file: z.string(), kind: z.string() })),
+  downstream: z.array(z.object({
+    symbol: z.string(), symbol_file: z.string(),
+    callers: z.array(z.object({ name: z.string(), file: z.string(), line: z.int().positive() })),
+    endpoints_affected: z.array(z.string()), crons_affected: z.array(z.string()),
+  })),
+  summary: z.string(),
+  counts: z.object({ symbols: count, callers: count, endpoints: count, crons: count }),
+  index_status: z.enum(['full', 'partial', 'degraded', 'failed']),
+  degraded: z.boolean(),
+  reason: z.enum(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data']).nullable(),
+  indexed_sha: z.string().nullable(),
+  pr_files_complete: z.boolean(),
+});
 const usd = z.number().nonnegative();
 const usageStage = z.object({
   model: z.string().max(200).optional(),
@@ -141,6 +156,8 @@ export function createBackend(origin: string) {
     repos: (signal: AbortSignal) => request('/repos', z.array(repo), signal),
     pull: (repoId: string, number: number, signal: AbortSignal) =>
       request(`/repos/${encodeURIComponent(repoId)}/pulls/by-number/${number}`, z.object({ id }), signal),
+    blast: (prId: string, signal: AbortSignal) =>
+      request(`/pulls/${encodeURIComponent(prId)}/blast`, blast, signal),
     start: (prId: string, agentId: string, signal: AbortSignal) =>
       request(`/pulls/${encodeURIComponent(prId)}/review`, acknowledgment, signal, { agentId }),
     findings: (runId: string, filters: URLSearchParams, signal: AbortSignal) =>

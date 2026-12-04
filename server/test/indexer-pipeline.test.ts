@@ -18,7 +18,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { runFullIndex } from '../src/modules/repo-intel/pipeline/full.js';
 import { runIncremental } from '../src/modules/repo-intel/pipeline/incremental.js';
 import type { RepoIntelRepository } from '../src/modules/repo-intel/repository.js';
@@ -139,8 +139,7 @@ function makeContainer(git: MiniGit): Container {
 
 async function writeFileAt(root: string, rel: string, contents: string): Promise<void> {
   const full = join(root, rel);
-  const slash = full.lastIndexOf('/');
-  if (slash > 0) await mkdir(full.slice(0, slash), { recursive: true });
+  await mkdir(dirname(full), { recursive: true });
   await writeFile(full, contents);
 }
 
@@ -253,6 +252,19 @@ describe('runFullIndex', () => {
     expect(result.filesIndexed).toBe(0);
     expect(result.reason).toBe('no_files');
     expect(stub.getState()!.lastIndexedSha).toBe('sha-empty');
+  });
+
+  it('records partial coverage when building the dependency graph fails', async () => {
+    await writeFileAt(root, 'src/shared.ts', 'export function shared() { return 1; }');
+    const stub = makeRepoStub({
+      basics: { id: 'r1', owner: 'acme', name: 'app', clonePath: root },
+    });
+    const container = makeContainer({ currentHead: async () => 'head', diffNameOnly: async () => [] });
+    container.depgraph.buildEdges = async () => { throw new Error('Invalid dependency configuration'); };
+
+    await expect(runFullIndex(container, stub.repo, { repoId: 'r1' })).resolves.toMatchObject({
+      status: 'partial', reason: 'graph_failed', filesIndexed: 1,
+    });
   });
 });
 

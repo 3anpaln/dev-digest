@@ -1,16 +1,41 @@
 {
+  "title": "Blast radius",
+  "summary": "Impact summary",
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "symbols": "<strong>{count, number}</strong> {count, plural, one {modified symbol} other {modified symbols}}",
+    "callers": "<strong>{count, number}</strong> {count, plural, one {caller} other {callers}}",
+    "endpoints": "<strong>{count, number}</strong> {count, plural, one {HTTP endpoint} other {HTTP endpoints}}",
+    "crons": "<strong>{count, number}</strong> {count, plural, one {cron job} other {cron jobs}}"
+  },
+  "facts": {
+    "endpoints": "HTTP endpoints",
+    "crons": "Cron jobs"
   },
   "view": {
     "tree": "tree",
     "graph": "graph"
   },
-  "callerCount": "{count} callers",
-  "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
+  "noDownstream": "No downstream callers found for this pull request.",
+  "noSymbolCallers": "No indexed callers found for this symbol.",
+  "loading": "Loading blast radius…",
+  "error": "Could not load blast radius.",
+  "retry": "Retry",
+  "incompleteFiles": "The pull request file list is incomplete. Impact counts may be incomplete.",
+  "index": {
+    "flag_off": "Repository indexing is disabled.",
+    "index_failed": "The repository index failed to build.",
+    "index_partial": "The repository index is incomplete. Some callers may be missing.",
+    "repo_too_large": "The repository exceeds the indexing size limit.",
+    "no_data": "A repository index is not available yet."
+  },
+  "resync": {
+    "action": "Resync index",
+    "starting": "Starting index resync…",
+    "waiting": "Waiting for index resync…",
+    "failed": "Could not queue the index resync. Try again.",
+    "timeout": "Index resync completion could not be confirmed."
+  },
   "graph": {
     "empty": "No downstream callers to graph.",
     "ariaLabel": "Blast radius graph"

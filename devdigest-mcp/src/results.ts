@@ -18,7 +18,7 @@ export function success(payload: Record<string, unknown>): CallToolResult {
 export function failure(
   code: string, message: string, options?: { run_id?: string; retry_after_seconds?: number },
 ): CallToolResult {
-  return result({ code, message, ...options }, code === 'not_implemented', true);
+  return result({ code, message, ...options }, false, true);
 }
 
 type Row = { value: Record<string, unknown>; shortened: string[]; cursor?: string };

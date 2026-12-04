@@ -1,0 +1,164 @@
+import { useId, useState } from "react";
+import { useTranslations } from "next-intl";
+import type { BlastRadiusResponse } from "@devdigest/shared";
+import { Button, Icon } from "@devdigest/ui";
+import { githubBlobUrl } from "../../../../../../../lib/github-urls";
+import { useBlastRadius } from "../../../../../../../lib/hooks/blast-radius";
+import { useBlastResync } from "./useBlastResync";
+import styles from "./overview.module.css";
+
+const metrics = {
+  symbols: Icon.Code,
+  callers: Icon.CornerDownRight,
+  endpoints: Icon.Globe,
+  crons: Icon.Clock,
+} satisfies Record<keyof BlastRadiusResponse["counts"], typeof Icon.Code>;
+
+function BlastSummary({ counts }: { counts: BlastRadiusResponse["counts"] }) {
+  const t = useTranslations("blast");
+
+  return (
+    <ul className={styles.metrics} aria-label={t("summary")}>
+      {(Object.keys(metrics) as Array<keyof typeof metrics>).map((stat) => {
+        const MetricIcon = metrics[stat];
+        return (
+          <li key={stat}>
+            <MetricIcon size={15} aria-hidden="true" />
+            <span>{t.rich(`stat.${stat}`, { count: counts[stat], strong: (value) => <strong>{value}</strong> })}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ImpactFacts({ kind, facts }: { kind: "endpoints" | "crons"; facts: string[] }) {
+  const t = useTranslations("blast");
+  if (facts.length === 0) return null;
+
+  const FactIcon = metrics[kind];
+  return (
+    <ul className={styles.facts} aria-label={t(`facts.${kind}`)} data-kind={kind}>
+      {facts.map((fact) => (
+        <li key={fact}><FactIcon size={14} aria-hidden="true" />{fact}</li>
+      ))}
+    </ul>
+  );
+}
+
+function SymbolRow({ impact, initiallyOpen, repoFullName, indexedSha }: {
+  impact: BlastRadiusResponse["downstream"][number];
+  initiallyOpen: boolean;
+  repoFullName: string | null;
+  indexedSha: string | null;
+}) {
+  const t = useTranslations("blast");
+  const id = useId();
+  const [expanded, setExpanded] = useState(initiallyOpen);
+
+  return (
+    <li className={styles.symbolRow}>
+      <button
+        type="button"
+        className={styles.symbolToggle}
+        aria-controls={id}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <Icon.ChevronRight className={styles.chevron} size={16} aria-hidden="true" />
+        <Icon.Code className={styles.symbolIcon} size={16} aria-hidden="true" />
+        <span className={styles.symbolIdentity}>
+          <code>{impact.symbol}</code>
+          <span>{impact.symbol_file}</span>
+        </span>
+        <span className={styles.callerCount}>{t("callerCount", { count: impact.callers.length })}</span>
+      </button>
+      <div id={id} className={styles.symbolBody} hidden={!expanded}>
+        {impact.callers.length > 0 ? (
+          <ul className={styles.callers}>
+            {impact.callers.map(({ name, file, line }) => {
+              const label = `${file}:${line}`;
+              return (
+                <li key={JSON.stringify([file, line, name])}>
+                  <Icon.CornerDownRight size={15} aria-hidden="true" />
+                  {repoFullName && indexedSha ? (
+                    <a href={githubBlobUrl(repoFullName, indexedSha, file, line)} target="_blank" rel="noopener noreferrer" title={name}>
+                      {label}
+                    </a>
+                  ) : <span>{label}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className={styles.muted}>{t("noSymbolCallers")}</p>}
+        <ImpactFacts kind="endpoints" facts={impact.endpoints_affected} />
+        <ImpactFacts kind="crons" facts={impact.crons_affected} />
+      </div>
+    </li>
+  );
+}
+
+export function BlastRadiusCard({ prId, revision, repoId, repoFullName }: {
+  prId: string;
+  revision: string;
+  repoId: string;
+  repoFullName: string | null;
+}) {
+  const t = useTranslations("blast");
+  const titleId = useId();
+  const { data, isLoading, isError, refetch } = useBlastRadius(prId, revision);
+  const reason = data?.degraded ? data.reason ?? "no_data" : null;
+  const canResync = reason === "index_partial" || reason === "index_failed" || reason === "no_data";
+  const { start, busy, phase } = useBlastResync(repoId, canResync, refetch);
+
+  return (
+    <section className={styles.card} aria-labelledby={titleId}>
+      <header className={styles.heading}>
+        <span className={styles.headingIcon}><Icon.Workflow size={18} aria-hidden="true" /></span>
+        <h2 id={titleId}>{t("title")}</h2>
+      </header>
+
+      {isLoading && <p className={styles.muted} role="status">{t("loading")}</p>}
+      {isError && (
+        <div className={styles.notice} role="alert">
+          <span>{t("error")}</span>
+          <Button size="sm" type="button" onClick={() => void refetch()}>{t("retry")}</Button>
+        </div>
+      )}
+
+      {data && (
+        <>
+          <BlastSummary counts={data.counts} />
+          {(reason || busy) && (
+            <div className={styles.notice}>
+              {reason && <span role="status"><Icon.AlertTriangle size={16} aria-hidden="true" />{t(`index.${reason}`)}</span>}
+              {(canResync || busy) && (
+                <Button size="sm" type="button" icon="RefreshCw" disabled={busy} onClick={() => void start()}>
+                  {t("resync.action")}
+                </Button>
+              )}
+            </div>
+          )}
+          {phase && <p className={styles.muted} role={phase === "failed" ? "alert" : "status"}>{t(`resync.${phase}`)}</p>}
+          {!data.pr_files_complete && <p className={styles.notice} role="status">{t("incompleteFiles")}</p>}
+          {!reason && data.pr_files_complete && data.counts.callers === 0 && (
+            <p className={styles.muted} role="status">{t("noDownstream")}</p>
+          )}
+          {data.downstream.length > 0 && (
+            <ul className={styles.tree}>
+              {data.downstream.map((impact, index) => (
+                <SymbolRow
+                  key={JSON.stringify([impact.symbol_file, impact.symbol])}
+                  impact={impact}
+                  initiallyOpen={index === 0}
+                  repoFullName={repoFullName}
+                  indexedSha={data.indexed_sha}
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

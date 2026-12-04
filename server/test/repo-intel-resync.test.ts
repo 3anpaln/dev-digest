@@ -11,7 +11,7 @@
  * happy path here takes the cheap `sha_unchanged` branch — it exercises the
  * sync→delegate handoff without re-running the parse.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { RepoIntelService } from '../src/modules/repo-intel/service.js';
 import { MockGitClient } from '../src/adapters/mocks.js';
 import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
@@ -28,12 +28,13 @@ interface Basics {
 }
 
 /** Build a service with a stubbed repository (no DB) + a MockGitClient. */
-function makeService(opts: { basics: Basics | null; state?: IndexState | null; git: MockGitClient }) {
+function makeService(opts: { basics: Basics | null; state?: IndexState | null; failedPublication?: boolean; git: MockGitClient }) {
   let state = opts.state ?? null;
   const touched = { n: 0 };
   const repo = {
     getRepoBasics: async () => opts.basics,
     tryGetIndexState: async () => state,
+    getIndexPublicationStatus: async () => opts.failedPublication ? 'failed' : undefined,
     touchIndexState: async () => {
       touched.n += 1;
       if (state) state = { ...state, updatedAt: new Date() };
@@ -96,6 +97,38 @@ describe('RepoIntelService.resyncRepo', () => {
     expect(result.status).toBe('degraded');
     expect(result.reason).toBe('no_clone');
     expect(git.syncs).toHaveLength(0);
+  });
+
+  it.each(['partial', 'failed', 'degraded'] as const)('rebuilds a %s index even at the same SHA', async (status) => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service, touched } = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
+      state: { ...stateAt('sha-1'), status },
+      git,
+    });
+    const index = vi.spyOn(service, 'indexRepo').mockImplementation(async () => {
+      expect(git.syncs).toHaveLength(1);
+      return { ...stateAt('sha-1') };
+    });
+
+    await expect(service.resyncRepo('r1')).resolves.toMatchObject({ status: 'full' });
+    expect(index).toHaveBeenCalledWith('r1');
+    expect(touched.n).toBe(0);
+  });
+
+  it('repairs a failed publication even when the last saved index state is full at the same SHA', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service, touched } = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
+      state: stateAt('sha-1'),
+      failedPublication: true,
+      git,
+    });
+    const index = vi.spyOn(service, 'indexRepo').mockResolvedValue(stateAt('sha-1'));
+
+    await service.resyncRepo('r1');
+    expect(index).toHaveBeenCalledWith('r1');
+    expect(touched.n).toBe(0);
   });
 
   it('degrades to sync_failed (never throws) when the fetch errors', async () => {

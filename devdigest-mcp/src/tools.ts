@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { ApiError, type Backend, type ReviewRun } from './backend.js';
 import { failure, localPage, pageResult, project, success } from './results.js';
@@ -8,6 +9,7 @@ type FindingArgs = PageArgs & {
   run_id: string; severity?: 'CRITICAL' | 'WARNING' | 'SUGGESTION'; finding_id?: string;
 };
 type ConventionArgs = PageArgs & { repo: string; branch?: string; path?: string; query?: string };
+type BlastArgs = { repo: string; pr: number; cursor?: string };
 
 class InputError extends Error {
   constructor(readonly code: string, message: string) {
@@ -231,8 +233,40 @@ export function toolHandlers(api: Backend, reviewWaitMs: number) {
       }
     },
 
-    get_blast_radius() {
-      return failure('not_implemented', 'PR impact analysis is unavailable in this release.');
+    async get_blast_radius(args: BlastArgs, signal: AbortSignal) {
+      try {
+        const repo = await resolveRepo(args.repo, signal);
+        const pull = await api.pull(repo.id, args.pr, signal);
+        const map = await api.blast(pull.id, signal);
+        const { changed_symbols, downstream, ...metadata } = map;
+        const impacts = new Map(downstream.map(row => [JSON.stringify([row.symbol_file, row.symbol]), row]));
+        if (impacts.size !== changed_symbols.length || impacts.size !== downstream.length) {
+          throw new ApiError(502, 'invalid_response');
+        }
+        const symbols = changed_symbols.map((symbol, index) => {
+          const key = JSON.stringify([symbol.file, symbol.name]);
+          const impact = impacts.get(key);
+          if (!impact) throw new ApiError(502, 'invalid_response');
+          impacts.delete(key);
+          return {
+            id: String(index),
+            symbol: {
+              ...symbol, callers: impact.callers,
+              endpoints_affected: impact.endpoints_affected, crons_affected: impact.crons_affected,
+            },
+          };
+        });
+        const revision = createHash('sha256').update(JSON.stringify(map)).digest('base64url');
+        const page = localPage(symbols, 50, ['blast', repo.id, pull.id, revision], args.cursor);
+        if (!page) return badCursor();
+        return pageResult({ repo: repo.full_name, pr: args.pr, ...metadata }, 'symbols',
+          page.rows.map(({ item, cursor }) => project(item.symbol, {}, cursor)), page.next);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          return failure('pr_not_found', 'Pull request not found. Check the PR number or import it in DevDigest Studio.');
+        }
+        return apiFailure(error);
+      }
     },
   };
 }

@@ -53,10 +53,12 @@ export function SeverityBadge({
   severity,
   count,
   compact,
+  label,
 }: {
   severity: Severity;
   count?: number;
   compact?: boolean;
+  label?: string;
 }) {
   const s = SEV[severity];
   const I = Icon[s.icon];
@@ -77,7 +79,7 @@ export function SeverityBadge({
       }}
     >
       <I size={12.5} />
-      {compact ? null : s.label}
+      {compact ? null : (label ?? s.label)}
       {count != null && (
         <span className="tnum" style={{ opacity: 0.85 }}>
           {count}
