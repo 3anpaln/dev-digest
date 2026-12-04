@@ -99,6 +99,10 @@ describeWithDocker('GET /pulls/:id/blast', () => {
       expect(map).toMatchObject({
         indexed_sha: indexedSha, index_status: 'full', degraded: false, reason: null, pr_files_complete: true,
         counts: { symbols: 1, callers: 2, endpoints: 1, crons: 1 },
+        caller_file_facts: expect.arrayContaining([
+          { file: 'src/jobs.ts', endpoints: [], crons: ['0 1 * * *'] },
+          { file: 'src/routes.ts', endpoints: ['GET /items'], crons: [] },
+        ]),
         downstream: [{
           symbol: 'shared', symbol_file: 'src/shared.ts',
           callers: [

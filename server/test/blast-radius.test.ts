@@ -43,6 +43,10 @@ describe('blast radius mapping', () => {
     expect(map.indexed_sha).toBe(indexState.lastIndexedSha);
     expect(map.reason).toBe('index_partial');
     expect(map.pr_files_complete).toBe(false);
+    expect(map.caller_file_facts).toEqual([
+      { file: 'http.ts', endpoints: ['GET /items'], crons: [] },
+      { file: 'cron.ts', endpoints: [], crons: ['0 1 * * *'] },
+    ]);
     expect(map.downstream).toEqual([
       {
         symbol: 'shared', symbol_file: 'b.ts',

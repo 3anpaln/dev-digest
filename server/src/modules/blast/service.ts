@@ -23,6 +23,7 @@ export async function readSavedBlast(container: Container, workspaceId: string, 
 }
 
 export function buildBlastRadius(result: BlastResult, prFilesComplete: boolean): BlastRadiusResponse {
+  const callerFileFacts = new Map<string, NonNullable<BlastRadiusResponse['caller_file_facts']>[number]>();
   const groups = new Map(result.changedSymbols.map((symbol) => [
     JSON.stringify([symbol.file, symbol.name]),
     {
@@ -43,6 +44,13 @@ export function buildBlastRadius(result: BlastResult, prFilesComplete: boolean):
     const facts = result.factsByFile?.[caller.file];
     for (const endpoint of facts?.endpoints ?? []) group.endpoints.add(endpoint);
     for (const cron of facts?.crons ?? []) group.crons.add(cron);
+    if (facts && (facts.endpoints.length || facts.crons.length) && !callerFileFacts.has(caller.file)) {
+      callerFileFacts.set(caller.file, {
+        file: caller.file,
+        endpoints: [...new Set(facts.endpoints)].sort(),
+        crons: [...new Set(facts.crons)].sort(),
+      });
+    }
   }
 
   const ranked = [...groups.values()].sort((a, b) =>
@@ -65,6 +73,7 @@ export function buildBlastRadius(result: BlastResult, prFilesComplete: boolean):
   return {
     changed_symbols: ranked.map((group) => group.changed),
     downstream,
+    ...(result.factsByFile && { caller_file_facts: [...callerFileFacts.values()] }),
     counts,
     summary: [
       `${counts.symbols} modified ${counts.symbols === 1 ? 'symbol' : 'symbols'}`,

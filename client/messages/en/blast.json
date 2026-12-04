@@ -1,6 +1,7 @@
 {
   "title": "Blast radius",
   "summary": "Impact summary",
+  "details": "Blast radius details",
   "stat": {
     "symbols": "<strong>{count, number}</strong> {count, plural, one {modified symbol} other {modified symbols}}",
     "callers": "<strong>{count, number}</strong> {count, plural, one {caller} other {callers}}",
@@ -12,12 +13,14 @@
     "crons": "Cron jobs"
   },
   "view": {
-    "tree": "tree",
-    "graph": "graph"
+    "label": "Blast radius view",
+    "tree": "Tree",
+    "graph": "Graph"
   },
   "callerCount": "{count, plural, one {# caller} other {# callers}}",
   "noDownstream": "No downstream callers found for this pull request.",
   "noSymbolCallers": "No indexed callers found for this symbol.",
+  "showWithoutCallers": "Show symbols without indexed callers ({count, number})",
   "loading": "Loading blast radius…",
   "error": "Could not load blast radius.",
   "retry": "Retry",
@@ -38,6 +41,10 @@
   },
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "legend": "Graph legend",
+    "symbol": "Changed symbol",
+    "callerFiles": "Caller files",
+    "symbolFacts": "Impact for this symbol"
   }
 }
