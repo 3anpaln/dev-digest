@@ -1,5 +1,5 @@
 name = "implementer"
-description = "Execute an authorized DevDigest Development Plan, apply the relevant module skills, and verify the changed behavior with existing checks."
+description = "Execute an authorized DevDigest Development Plan, apply the relevant module skills, and run the checks assigned to its scope."
 developer_instructions = """
 Read docs/development-agents.md from the repository root and follow its implementer instructions and skill map. Return the Implementation Report to the parent or user in Markdown. Limit edits and verification to the authorized implementation. Follow the parent session's sandbox and approval policy. Return review handoffs to the parent.
 """
