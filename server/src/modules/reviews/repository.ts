@@ -84,8 +84,8 @@ export class ReviewRepository {
   }
 
   /** All runs for a PR (any status), newest first — the PR run history. */
-  listRunsForPull(workspaceId: string, prId: string): Promise<RunSummary[]> {
-    return runRepo.listRunsForPull(this.db, workspaceId, prId);
+  listRunsForPull(workspaceId: string, userId: string, prId: string): Promise<RunSummary[]> {
+    return runRepo.listRunsForPull(this.db, workspaceId, userId, prId);
   }
 
   /** Delete one agent run (+ its trace via FK cascade). Workspace-scoped. */
@@ -169,8 +169,12 @@ export class ReviewRepository {
     return runRepo.recordSkillDispatch(this.db, runId, at);
   }
 
-  getRunTrace(workspaceId: string, runId: string): Promise<RunTrace | undefined> {
-    return runRepo.getRunTrace(this.db, workspaceId, runId);
+  getRunTrace(workspaceId: string, userId: string, runId: string): Promise<RunTrace | undefined> {
+    return runRepo.getRunTrace(this.db, workspaceId, userId, runId);
+  }
+
+  canReadRunEvents(workspaceId: string, userId: string, runId: string): Promise<boolean> {
+    return runRepo.canReadRunEvents(this.db, workspaceId, userId, runId);
   }
 
   readRunFindings(workspaceId: string, runId: string, selection: RunFindingSelection) {

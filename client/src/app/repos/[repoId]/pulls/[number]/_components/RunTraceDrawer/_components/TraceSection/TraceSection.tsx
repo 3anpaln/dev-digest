@@ -22,12 +22,12 @@ export function TraceSection({
   const I = Icon[icon];
   return (
     <div style={s.section}>
-      <div onClick={() => setOpen((o) => !o)} style={s.sectionHead}>
-        <I size={15} style={s.sectionIcon} />
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={{ ...s.sectionHead, width: "100%", textAlign: "start" }}>
+        <I size={15} style={s.sectionIcon} aria-hidden="true" />
         <span style={s.sectionTitle}>{title}</span>
         {right}
-        <Icon.ChevronDown size={15} style={s.chevron(open)} />
-      </div>
+        <Icon.ChevronDown size={15} style={s.chevron(open)} aria-hidden="true" />
+      </button>
       {open && <div style={s.sectionBody}>{children}</div>}
     </div>
   );

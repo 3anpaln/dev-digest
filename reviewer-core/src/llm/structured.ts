@@ -21,6 +21,17 @@ export function toJsonSchema<T>(schema: z.ZodType<T>, name: string): JsonSchema 
   return { schema: rf.json_schema.schema as Record<string, unknown>, name };
 }
 
+/** Preserve decoded message text when estimating tokens and include the structured output format. */
+export function structuredInputText(
+  messages: readonly { role: string; content: unknown }[],
+  format: unknown,
+): string {
+  const text = messages.map(({ role, content }) =>
+    `${role}\n${typeof content === 'string' ? content : JSON.stringify(content)}`,
+  );
+  return [...text, JSON.stringify(format)].join('\n\n');
+}
+
 /** Best-effort extraction of a JSON object/array from a model's text output. */
 export function extractJson(text: string): string {
   const trimmed = text.trim();

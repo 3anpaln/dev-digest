@@ -470,6 +470,14 @@ export class RepoIntelRepository {
       .where(eq(t.fileEdges.repoId, repoId));
   }
 
+  async getEdgesBetween(repoId: string, paths: string[], limit: number): Promise<IndexerEdgeRow[]> {
+    if (!paths.length) return [];
+    return this.db.select({ fromFile: t.fileEdges.fromFile, toFile: t.fileEdges.toFile })
+      .from(t.fileEdges)
+      .where(and(eq(t.fileEdges.repoId, repoId), inArray(t.fileEdges.fromFile, paths), inArray(t.fileEdges.toFile, paths)))
+      .orderBy(asc(t.fileEdges.fromFile), asc(t.fileEdges.toFile)).limit(limit);
+  }
+
   /** `{path, percentile}` for the given paths (smart-diff / run-executor). */
   async getFileRankFor(repoId: string, paths: string[]): Promise<FileRankRow[]> {
     if (paths.length === 0) return [];
@@ -488,7 +496,7 @@ export class RepoIntelRepository {
       .select({ path: t.fileRank.filePath, rank: t.fileRank.rank })
       .from(t.fileRank)
       .where(eq(t.fileRank.repoId, repoId))
-      .orderBy(desc(t.fileRank.rank))
+      .orderBy(desc(t.fileRank.rank), asc(t.fileRank.filePath))
       .limit(limit);
   }
 

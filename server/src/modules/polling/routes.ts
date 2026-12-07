@@ -39,6 +39,7 @@ export default async function pollingRoutes(appBase: FastifyInstance) {
           author: pr.author,
           branch: pr.branch,
           base: pr.base,
+          baseSha: pr.base_sha,
           headSha: pr.head_sha,
           additions: pr.additions,
           deletions: pr.deletions,
@@ -50,6 +51,8 @@ export default async function pollingRoutes(appBase: FastifyInstance) {
           target: [t.pullRequests.repoId, t.pullRequests.number],
           set: {
             title: pr.title,
+            base: pr.base,
+            ...(pr.base_sha ? { baseSha: pr.base_sha } : {}),
             headSha: pr.head_sha,
             status: pr.status,
             updatedAt: pr.updated_at ? new Date(pr.updated_at) : null,

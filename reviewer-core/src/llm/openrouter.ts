@@ -8,7 +8,7 @@ import type {
   StructuredRequest,
   StructuredResult,
 } from '@devdigest/shared';
-import { toJsonSchema, parseWithRepair } from './structured.js';
+import { toJsonSchema, parseWithRepair, structuredInputText } from './structured.js';
 
 /** An SDK transport retry means the prior attempt's charge is unknown. */
 export class ReviewOpenAIClient extends OpenAI {
@@ -16,9 +16,27 @@ export class ReviewOpenAIClient extends OpenAI {
     options: Parameters<OpenAI['buildRequest']>[0] & { beforeAttempt?: (retryCount?: number) => void },
     props?: { retryCount?: number },
   ) {
+    const request = super.buildRequest(options, props);
     options.beforeAttempt?.(props?.retryCount);
-    return super.buildRequest(options, props);
+    return request;
   }
+}
+
+/** OpenAI-compatible message and schema input, shared by planning and dispatch. */
+export function jsonSchemaInput<T>(req: StructuredRequest<T>, messages = req.messages) {
+  return {
+    messages,
+    response_format: {
+      type: 'json_schema' as const,
+      json_schema: { name: req.schemaName, schema: toJsonSchema(req.schema, req.schemaName).schema, strict: true },
+    },
+  };
+}
+
+export function checkJsonSchemaInput<T>(req: StructuredRequest<T>): void {
+  if (!req.checkInputBudget) return;
+  const prompt = jsonSchemaInput(req);
+  req.checkInputBudget(structuredInputText(prompt.messages, prompt.response_format));
 }
 
 /**
@@ -70,27 +88,28 @@ export class OpenRouterProvider implements LLMProvider {
   }
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
-    const jsonSchema = toJsonSchema(req.schema, req.schemaName);
     const maxRetries = req.maxRetries ?? 2;
     const messages = [...req.messages];
+    const prompt = jsonSchemaInput(req, messages);
     let tokensIn = 0;
     let tokensOut = 0;
     const costs = new AttemptCosts(
       req.model, this.estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch, req.onAttemptUsage,
     );
-    const options = { timeout: req.timeoutMs ?? this.client.timeout, beforeAttempt: costs.beforeAttempt };
+    const options = {
+      timeout: req.timeoutMs ?? this.client.timeout,
+      beforeAttempt: (retryCount?: number) => costs.beforeAttempt(retryCount, () => {
+        req.checkInputBudget?.(structuredInputText(prompt.messages, prompt.response_format));
+      }),
+    };
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
       const res = await this.client.chat.completions.create({
         model: req.model,
-        messages,
+        ...prompt,
         temperature: req.temperature ?? 0,
         ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
-        response_format: {
-          type: 'json_schema',
-          json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
-        },
         // OpenRouter session grouping — extra body field (spread is exempt from
         // excess-property checks). Only sent when talking to OpenRouter.
         ...(this.id === 'openrouter' && req.sessionId ? { session_id: req.sessionId } : {}),
@@ -137,6 +156,8 @@ export class OpenRouterProvider implements LLMProvider {
     throw new Error(`OpenRouter structured output failed schema validation for ${req.schemaName}`);
   }
 
+  checkStructuredInput = checkJsonSchemaInput;
+
   /**
    * List models with pricing from the OpenRouter `/models` endpoint (the OpenAI
    * SDK's models.list strips the `pricing` field, so we fetch raw). Prices are
@@ -152,6 +173,7 @@ export class OpenRouterProvider implements LLMProvider {
         id: string;
         name?: string;
         context_length?: number;
+        top_provider?: { context_length?: number; max_completion_tokens?: number };
         pricing?: { prompt?: string; completion?: string };
       }>;
     };
@@ -170,7 +192,8 @@ export class OpenRouterProvider implements LLMProvider {
         provider: 'openrouter' as const,
         label: m.name ?? null,
         pricing,
-        contextLength: m.context_length ?? null,
+        contextLength: positiveTokenLimit(m.top_provider?.context_length) ?? positiveTokenLimit(m.context_length),
+        maxOutputTokens: positiveTokenLimit(m.top_provider?.max_completion_tokens),
       };
     });
     return models.sort(
@@ -183,4 +206,8 @@ export class OpenRouterProvider implements LLMProvider {
   async embed(_texts: string[]): Promise<number[][]> {
     throw new Error(NOT_SUPPORTED);
   }
+}
+
+function positiveTokenLimit(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
 }

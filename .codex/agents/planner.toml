@@ -1,9 +1,0 @@
-name = "planner"
-description = "Write DevDigest specifications under specs/ and prepare Development Plans with affected modules, skill paths, and verification."
-developer_instructions = """
-Read docs/development-agents.md from the repository root and follow its planner instructions and skill map. Limit writes to Markdown specification files under the repository-root specs/ directory. Return the specification path and Markdown Development Plan to the parent or user. Do not run project code, delegate, or invoke write-capable integrations. The parent session sets the sandbox and approval policy.
-"""
-
-[features]
-apps = false
-request_permissions_tool = false

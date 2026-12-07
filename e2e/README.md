@@ -32,8 +32,12 @@ A spec lives in `specs/NN-name.flow.json`:
 - Locators are deterministic only (`--url`, `--text`, `find role|text|label`).
   We never use the AI `chat` command, so runs are stable and key-free.
 
-Flows target **read-only seeded data** (the demo repo `acme/payments-api`, PR
-#482, the seeded agents), so nothing triggers a model call.
+Flows use seeded data (the demo repo `acme/payments-api`, PR #482, and the
+seeded agents). Some flows save Studio configuration or drafts in the isolated
+database. The Project Context flow uses a local Git fixture and a stored trace.
+The flows require zero model calls.
+The hermetic and CI stacks run the API in test mode so the shared request
+limit does not interrupt the suite's back-to-back flows.
 
 > **Precondition: a freshly-seeded DB.** Flow `02` follows the home redirect to
 > the *first* repo, so it assumes the seeded demo repo is the only one. CI
@@ -100,3 +104,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `05-pr-diff` | PR #482 → Files changed tab → seeded file renders in the diff viewer |
 | `06-onboarding` | `/onboarding` → add-repository form renders (no submit) |
 | `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
+| `11-project-context` | Browse synced Markdown, reopen a saved draft, verify attachment order, and inspect the stored PR-base trace |

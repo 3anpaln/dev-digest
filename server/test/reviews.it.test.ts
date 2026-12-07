@@ -669,6 +669,85 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     }
   });
 
+  it('requires membership and project scope for captured Project Context', async () => {
+    const { db } = pg.handle;
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const [outsider] = await db.insert(t.users).values({ name: 'Outside reviewer', email: 'outside@example.test' }).returning();
+    const [viewer] = await db.insert(t.users).values({ name: 'Workspace viewer', email: 'viewer@example.test' }).returning();
+    await db.insert(t.workspaceMembers).values({ workspaceId, userId: viewer!.id, role: 'viewer' });
+    const [otherWorkspace] = await db.insert(t.workspaces).values({ name: 'Outside repository' }).returning();
+    const [foreignRepo] = await db.insert(t.repos).values({
+      workspaceId: otherWorkspace!.id, owner: 'acme', name: 'outside', fullName: 'acme/outside',
+    }).returning();
+    const diagnostic = 'Project Context could not read specs/architecture.md';
+    const [run] = await db.insert(t.agentRuns).values({
+      workspaceId, prId: pr.id, status: 'failed', error: diagnostic,
+    }).returning();
+    const runId = run!.id;
+    const trace: RunTrace = {
+      config: { agent: 'Reviewer', model: 'mock', source: 'local' },
+      stats: { duration_ms: 10, tokens_in: 8, tokens_out: 2, findings: 0, grounding: '0/0 passed' },
+      prompt_assembly: { system: '', user: '', specs: 'private architecture' },
+      specs_read: ['specs/architecture.md'],
+      project_context: {
+        revision: 'a'.repeat(40),
+        documents: [{ path: 'specs/architecture.md', content: 'private architecture', tokens: 2, estimated: false }],
+        input_limit: null,
+        advisory_threshold: null,
+      },
+      tool_calls: [],
+      memory_pulled: [],
+      raw_output: '',
+      log: [],
+    };
+    const repo = new ReviewRepository(db);
+    await repo.saveRunTrace(runId, trace);
+    const app = await buildApp({ config: config(), db, overrides: {
+      auth: {
+        async currentWorkspace() { return { id: workspaceId, name: 'Default' }; },
+        async currentUser(req) {
+          const { headers } = req as { headers: Record<string, string> };
+          return headers['x-workspace-viewer'] ? viewer! : outsider!;
+        },
+      },
+    } });
+    const url = `/runs/${runId}/trace`;
+    const eventsUrl = `/runs/${runId}/events`;
+    const historyUrl = `/pulls/${pr.id}/runs`;
+    const viewerHeaders = { 'x-workspace-viewer': '1' };
+    const readAsViewer = () => app.inject({ url, headers: viewerHeaders });
+    try {
+      expect((await app.inject({ url })).statusCode).toBe(404);
+      expect((await app.inject({ url: eventsUrl })).statusCode).toBe(404);
+      expect((await app.inject({ url: historyUrl })).json()).toEqual([]);
+      expect((await app.inject({ url: historyUrl, headers: viewerHeaders })).json()).toMatchObject([{ error: diagnostic }]);
+      expect((await readAsViewer()).json()).toMatchObject({ project_context: trace.project_context });
+
+      await db.update(t.pullRequests).set({ repoId: foreignRepo!.id }).where(eq(t.pullRequests.id, pr.id));
+      expect((await readAsViewer()).statusCode).toBe(404);
+      expect((await app.inject({ url: eventsUrl, headers: viewerHeaders })).statusCode).toBe(404);
+      expect((await app.inject({ url: historyUrl, headers: viewerHeaders })).json()).toEqual([]);
+      await db.delete(t.pullRequests).where(eq(t.pullRequests.id, pr.id));
+      expect((await readAsViewer()).statusCode).toBe(200);
+      expect((await app.inject({ url })).statusCode).toBe(404);
+
+      const { project_context: _evidence, ...legacyTrace } = trace;
+      await db.update(t.runTraces).set({ trace: legacyTrace }).where(eq(t.runTraces.runId, runId));
+      expect((await readAsViewer()).json()).toMatchObject({ specs_read: ['specs/architecture.md'] });
+      expect((await app.inject({ url })).statusCode).toBe(404);
+      await db.update(t.runTraces).set({ trace: { ...legacyTrace, specs_read: [], log: [
+        { t: new Date().toISOString(), kind: 'error', msg: diagnostic },
+      ] } }).where(eq(t.runTraces.runId, runId));
+      expect((await readAsViewer()).json().log[0].msg).toBe(diagnostic);
+      expect((await app.inject({ url })).statusCode).toBe(404);
+
+      await db.delete(t.agentRuns).where(eq(t.agentRuns.id, runId));
+      await expect(repo.saveRunTrace(runId, trace)).rejects.toEqual(new Error('Could not persist the run trace.'));
+    } finally {
+      await app.close();
+    }
+  });
+
   it('totals all review runs per scoped PR, including reruns and missing traces', async () => {
     const queries: string[] = [];
     const db = drizzle(pg.handle.sql, {

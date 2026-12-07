@@ -1,0 +1,15 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr);
+  min-height: calc(100dvh - 52px);
+}
+.library, .detail { min-width: 0; padding: 20px 24px; align-content: start; }
+.library { background: var(--bg-surface); border-inline-end: 1px solid var(--border); }
+.library h1 { font-size: 18px; font-weight: 700; }
+.library section ul { max-block-size: 16rem; overflow: auto; padding: 3px; }
+.library button[aria-current="true"] { color: var(--accent-text); font-weight: 600; }
+.source { min-height: 20rem; resize: vertical; }
+@media (max-width: 1040px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .library { border-inline-end: 0; border-bottom: 1px solid var(--border); }
+}

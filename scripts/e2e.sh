@@ -54,6 +54,8 @@ command -v agent-browser >/dev/null || \
 # --- teardown trap (installed before we start anything) ----------------------
 SERVER_PID=""
 WEB_PID=""
+E2E_CLONE_DIR=""
+E2E_TEMP_DIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
 # Recursively kill a process and all its descendants. `pnpm exec tsx` / `next dev`
 # spawn the real listener as a GRANDCHILD, so a plain `kill $PID` + `pkill -P`
 # leaves it orphaned (port stays bound). Walk the tree leaves-first instead.
@@ -77,6 +79,9 @@ cleanup() {
     [ -n "$pids" ] && kill $pids 2>/dev/null || true
   done
   docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
+  if [[ "$E2E_CLONE_DIR" == "$E2E_TEMP_DIR"/devdigest-e2e-clones.* ]]; then
+    rm -rf -- "$E2E_CLONE_DIR"
+  fi
   exit "$code"
 }
 trap cleanup EXIT INT TERM
@@ -126,12 +131,15 @@ log "applying migrations (isolated db)"
 (cd server && pnpm db:migrate)
 log "seeding demo data (isolated db)"
 (cd server && pnpm db:seed --conventions-fixture)
+E2E_CLONE_DIR="$(mktemp -d "$E2E_TEMP_DIR/devdigest-e2e-clones.XXXXXXXX")"
+export DEVDIGEST_CLONE_DIR="$E2E_CLONE_DIR"
+(cd server && pnpm exec tsx test/fixtures/project-context-e2e.ts)
 
 # --- API on :$API_PORT -------------------------------------------------------
 # tsx directly (not `pnpm start`, which needs a build; not `tsx watch`, to avoid
 # a mid-suite watcher restart).
 log "starting API on :$API_PORT"
-(cd server && pnpm exec tsx src/server.ts) &
+(cd server && NODE_ENV=test pnpm exec tsx src/server.ts) &
 SERVER_PID=$!
 log "waiting for API /health"
 api_up=0

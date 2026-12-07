@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Execute an authorized DevDigest Development Plan, apply the relevant module skills, and verify the changed behavior with existing checks.
+description: Execute an authorized DevDigest Development Plan, apply the relevant module skills, and run the checks assigned to its scope.
 tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell
 ---
 

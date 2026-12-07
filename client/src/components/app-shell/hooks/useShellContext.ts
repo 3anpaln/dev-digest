@@ -31,7 +31,11 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
   const onSelectRepo = React.useCallback(
     (id: string) => {
       setRepoId(id);
-      router.push(`/repos/${id}/${activeKeyFor(pathname) === "conventions" ? "conventions" : "pulls"}`);
+      const section = activeKeyFor(pathname);
+      if (section === "agents" || section === "skills") return;
+      const page = section === "onboarding-tour" ? "onboarding"
+        : section === "conventions" || section === "context" ? section : "pulls";
+      router.push(`/repos/${id}/${page}`);
     },
     [setRepoId, router, pathname],
   );

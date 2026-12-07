@@ -81,8 +81,18 @@ jobs:
         working-directory: reviewer-core
         run: npm ci
 
+      - name: Seed the Project Context checkout, trace, and onboarding tour
+        working-directory: server
+        run: |
+          fixture_dir="$(mktemp -d "$RUNNER_TEMP/devdigest-e2e-clones.XXXXXXXX")"
+          export DEVDIGEST_CLONE_DIR="$fixture_dir"
+          echo "DEVDIGEST_CLONE_DIR=$fixture_dir" >> "$GITHUB_ENV"
+          pnpm exec tsx test/fixtures/project-context-e2e.ts
+
       - name: Start API (:3001)
         working-directory: server
+        env:
+          NODE_ENV: test
         run: |
           # tsx directly (not `pnpm start`): the committed package.json's start
           # is `node dist/server.js`, which would need a build first. tsx runs

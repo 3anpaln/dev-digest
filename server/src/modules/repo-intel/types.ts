@@ -53,6 +53,12 @@ export interface IndexState extends IndexResult {
   publishing?: boolean;
 }
 
+export interface IndexedTourSnapshot {
+  state: IndexState;
+  paths: string[];
+  edges: Array<{ fromFile: string; toFile: string }>;
+}
+
 // ---------------------------------------------------------------------------
 // Blast radius (facade method `getBlastRadius`).
 // ---------------------------------------------------------------------------
@@ -149,6 +155,7 @@ export interface RepoIntel {
   refreshIndex(repoId: string): Promise<IndexResult>;
   /** Current index state — ALWAYS works, even degraded. */
   getIndexState(repoId: string): Promise<IndexState>;
+  getTourSnapshot?(repoId: string, revision: string): Promise<IndexedTourSnapshot | null>;
 
   // --- Reads --------------------------------------------------------------
   /** With a caller-owned snapshot, read failures propagate so the caller can handle rollback. */

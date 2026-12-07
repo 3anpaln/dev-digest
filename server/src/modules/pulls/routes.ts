@@ -72,6 +72,7 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
               author: pr.author,
               branch: pr.branch,
               base: pr.base,
+              baseSha: pr.base_sha,
               headSha: pr.head_sha,
               additions: pr.additions,
               deletions: pr.deletions,
@@ -84,6 +85,8 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
               target: [t.pullRequests.repoId, t.pullRequests.number],
               set: {
                 title: pr.title,
+                base: pr.base,
+                ...(pr.base_sha ? { baseSha: pr.base_sha } : {}),
                 headSha: pr.head_sha,
                 status: pr.status,
                 updatedAt: pr.updated_at ? new Date(pr.updated_at) : null,
@@ -118,11 +121,13 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
               additions: detail.additions,
               deletions: detail.deletions,
               filesCount: detail.files_count,
+              ...(detail.base_sha && detail.head_sha === r.headSha && detail.base === r.base ? { baseSha: detail.base_sha } : {}),
             })
             .where(eq(t.pullRequests.id, r.id));
           r.additions = detail.additions;
           r.deletions = detail.deletions;
           r.filesCount = detail.files_count;
+          if (detail.base_sha && detail.head_sha === r.headSha && detail.base === r.base) r.baseSha = detail.base_sha;
         } catch (err) {
           app.log.warn({ err, number: r.number }, 'PR diff-stat backfill skipped');
         }
@@ -159,6 +164,7 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
         author: r.author,
         branch: r.branch,
         base: r.base,
+        base_sha: r.baseSha,
         head_sha: r.headSha,
         additions: r.additions,
         deletions: r.deletions,

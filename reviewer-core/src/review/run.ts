@@ -6,12 +6,14 @@ import type {
   PromptAssembly,
   Review,
   RunEventKind,
+  StructuredRequest,
   UnifiedDiff,
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
 import { assemblePrompt, hasExplicitScope, type PromptParts } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
+import { structuredInputText, toJsonSchema } from '../llm/structured.js';
 
 /**
  * reviewPullRequest — the review engine entry point.
@@ -32,6 +34,8 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 export const DEFAULT_MAP_THRESHOLD_LINES = 400;
 /** Default structured-output reprompt retries (matches REVIEW_MAX_RETRIES). */
 export const DEFAULT_REVIEW_MAX_RETRIES = 2;
+/** Reserve response capacity when enforcing Project Context input budgets. */
+export const PROJECT_CONTEXT_OUTPUT_TOKENS = 4096;
 
 const ScopedReviewSchema = ReviewSchema.extend({
   findings: z.array(ReviewSchema.shape.findings.element.extend({
@@ -67,6 +71,7 @@ export interface ReviewInput {
   memory?: string[];
   /** Project-context spec chunks (untrusted; delimiter-wrapped downstream). */
   specs?: string[];
+  projectContext?: PromptParts['projectContext'];
   /**
    * Optional callers-of-changed-symbols digest (T1.3). Untrusted; rendered
    * before the diff section. Empty/undefined → section omitted.
@@ -94,8 +99,10 @@ export interface ReviewInput {
   sessionId?: string;
   /** Progress sink. */
   onEvent?: (e: ReviewEvent) => void;
-  onAttemptDispatch?: () => void;
+  onAttemptDispatch?: (assembly: PromptAssembly) => void;
   onAttemptUsage?: ((usage: ModelAttemptUsage) => void) | undefined;
+  maxOutputTokens?: number;
+  checkInputBudget?: StructuredRequest<ScopedReview>['checkInputBudget'];
   /**
    * Cancellation checkpoint, called before each (expensive) chunk LLM call.
    * Supply a function that THROWS to abort mid-run (the caller owns the error
@@ -144,6 +151,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     skills: input.skills,
     memory: input.memory,
     specs: input.specs,
+    projectContext: input.projectContext,
     callers: input.callers,
     repoMap: input.repoMap,
     prDescription: input.prDescription,
@@ -175,6 +183,41 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   const raws: string[] = [];
   let attemptId = 0;
 
+  function requestFor(chunk: (typeof chunks)[number]) {
+    const assembled = assemblePrompt({ ...promptParts, diff: chunk.diffText });
+    const request: StructuredRequest<ScopedReview> = {
+      model: input.model,
+      schema: filterScope ? ScopedReviewSchema : ReviewSchema,
+      schemaName: 'Review',
+      checkCancelled: input.checkCancelled,
+      checkInputBudget: input.checkInputBudget,
+      ...(input.onAttemptDispatch && { onAttemptDispatch: () => input.onAttemptDispatch?.(assembled.assembly) }),
+      onAttemptUsage: input.onAttemptUsage,
+      onAttemptCost: (usd) => {
+        const usage = { attempt_id: String(++attemptId), cost_usd: usd };
+        emit('result', 'Model attempt usage', { usage });
+      },
+      messages: assembled.messages,
+      maxRetries,
+      ...(input.maxOutputTokens !== undefined && { maxTokens: input.maxOutputTokens }),
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+    };
+    return { request, assembly: assembled.assembly };
+  }
+
+  if (input.checkInputBudget) {
+    for (const chunk of chunks) {
+      input.checkCancelled?.();
+      const { request } = requestFor(chunk);
+      if (input.llm.checkStructuredInput) {
+        input.llm.checkStructuredInput(request);
+      } else {
+        const schema = toJsonSchema(request.schema, request.schemaName).schema;
+        input.checkInputBudget(structuredInputText(request.messages, schema));
+      }
+    }
+  }
+
   for (const chunk of chunks) {
     // Cancellation checkpoint — stop before the next (expensive) LLM call.
     input.checkCancelled?.();
@@ -185,23 +228,9 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       mode === 'map-reduce' ? `map: reviewing ${chunk.label}` : `Reviewing ${chunk.label} in one pass`,
       { file: chunk.label },
     );
-    const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
-    if (mode === 'single-pass') assembly = a.assembly;
-    const res = await input.llm.completeStructured<ScopedReview>({
-      model: input.model,
-      schema: filterScope ? ScopedReviewSchema : ReviewSchema,
-      schemaName: 'Review',
-      checkCancelled: input.checkCancelled,
-      onAttemptDispatch: input.onAttemptDispatch,
-      onAttemptUsage: input.onAttemptUsage,
-      onAttemptCost: (usd) => {
-        const usage = { attempt_id: String(++attemptId), cost_usd: usd };
-        emit('result', 'Model attempt usage', { usage });
-      },
-      messages: a.messages,
-      maxRetries,
-      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
-    });
+    const planned = requestFor(chunk);
+    if (mode === 'single-pass') assembly = planned.assembly;
+    const res = await input.llm.completeStructured(planned.request);
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
     costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;
@@ -226,8 +255,8 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   // SHARED citation-grounding gate (the only post-step; not duplicated per strategy).
   const ground = groundFindings(merged.findings, input.diff);
   const grounding = groundingSummary(ground);
-  for (const d of ground.dropped) {
-    emit('info', `grounding dropped "${d.finding.title}": ${d.reason}`);
+  if (ground.dropped.length) {
+    emit('info', `Grounding dropped ${ground.dropped.length} ungrounded finding(s)`);
   }
   emit('result', `Citation grounding: ${grounding}`);
 

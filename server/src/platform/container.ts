@@ -16,7 +16,7 @@ import { LocalNoAuthProvider } from '../adapters/auth/local.js';
 import { OctokitGitHubClient } from '../adapters/github/octokit.js';
 import { SimpleGitClient } from '../adapters/git/simple-git.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
-import { OpenAIProvider } from '../adapters/llm/openai.js';
+import { OpenAIProvider, openAIModelLimits } from '../adapters/llm/openai.js';
 import { AnthropicProvider } from '../adapters/llm/anthropic.js';
 import { OpenAIEmbedder } from '../adapters/embedder/openai.js';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
@@ -30,6 +30,20 @@ import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
+import { ProjectContextService } from '../modules/project-context/service.js';
+import { ProjectContextPersistence } from '../modules/project-context/persistence.js';
+import { DocumentPolicy } from '../modules/project-context/policy.js';
+import { ProjectContextModelBudgets } from '../modules/project-context/model-budget.js';
+import { ProjectContextTokenizer } from '../adapters/tokenizer/project-context.js';
+import { projectContextGit } from '../adapters/git/project-context.js';
+import { withTimeout } from './resilience.js';
+import { OnboardingService } from '../modules/onboarding/service.js';
+import { OnboardingPersistence } from '../modules/onboarding/persistence.js';
+import { OnboardingWorker } from '../modules/onboarding/worker.js';
+import { createTourGenerator } from '../modules/onboarding/generator.js';
+import type { TourGit } from '../modules/onboarding/evidence.js';
+import { resolveFeatureModel } from '../modules/settings/feature-models.js';
+import { parseImports } from '../adapters/astgrep/index.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -52,6 +66,7 @@ export interface ContainerOverrides {
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
+  projectContext?: ProjectContextService;
 }
 
 export class Container {
@@ -78,14 +93,54 @@ export class Container {
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
+  private _projectContext?: ProjectContextService;
+  private _onboarding?: OnboardingService;
+  private _contextModelBudgets?: ProjectContextModelBudgets;
 
-  constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
+  constructor(
+    config: AppConfig, db: Db, private overrides: ContainerOverrides = {},
+    private readonly reportOnboardingJobError: (jobId: string) => void = () => {},
+  ) {
     this.config = config;
     this.db = db;
     this.secrets = overrides.secrets ?? new LocalSecretsProvider(config.secretsPath);
     this.auth = overrides.auth ?? new LocalNoAuthProvider(db);
     this.runBus = runBus;
     this.jobs = new JobRunner(db);
+  }
+
+  get onboarding(): OnboardingService {
+    if (this._onboarding) return this._onboarding;
+    const store = new OnboardingPersistence(this.db);
+    const git = this.git as GitClient & Partial<TourGit>;
+    const generate = createTourGenerator({
+      project: (job) => store.project(job),
+      index: this.repoIntel,
+      git: {
+        listTourPaths: (...args) => {
+          if (!git.listTourPaths) throw new Error('Revision-bound tour discovery is unavailable.');
+          return git.listTourPaths(...args);
+        },
+        readTourFile: (...args) => {
+          if (!git.readTourFile) throw new Error('Revision-bound tour file reads are unavailable.');
+          return git.readTourFile(...args);
+        },
+      },
+      llm: (provider) => this.llm(provider),
+      runtimeImports: (path, source) => parseImports(path, source)
+        .filter((entry) => !entry.isType).map((entry) => entry.source),
+    });
+    const worker = new OnboardingWorker(store, this.jobs, generate, this.reportOnboardingJobError);
+    this._onboarding = new OnboardingService(store, this.repoIntel, this.config.repoIntelEnabled, {
+      worker,
+      branchHead: (repo, branch) => git.branchHead(repo, branch),
+      model: (workspaceId) => resolveFeatureModel(this, workspaceId, 'onboarding'),
+    });
+    return this._onboarding;
+  }
+
+  recoverOnboardingAttempts() {
+    return new OnboardingPersistence(this.db).recoverExpired();
   }
 
   get git(): GitClient {
@@ -137,6 +192,21 @@ export class Container {
     if (this.overrides.tokenizer) return this.overrides.tokenizer;
     this._tokenizer ??= new TiktokenTokenizer();
     return this._tokenizer;
+  }
+
+  get projectContext(): ProjectContextService {
+    if (this.overrides.projectContext) return this.overrides.projectContext;
+    this._contextModelBudgets ??= new ProjectContextModelBudgets(
+      (provider) => withTimeout(this.llm(provider).then((client) => client.listModels()), 750),
+      (provider, model) => {
+        const limits = provider === 'openai' ? openAIModelLimits(model) : undefined;
+        return limits ? { id: model, ...limits } : undefined;
+      },
+    );
+    return (this._projectContext ??= new ProjectContextService(
+      new ProjectContextPersistence(this.db), projectContextGit(this.git), new DocumentPolicy(this.config.projectContextRoots),
+      new ProjectContextTokenizer(), this._contextModelBudgets,
+    ));
   }
 
   /**
@@ -241,6 +311,7 @@ export class Container {
    */
   invalidateSecretCaches(): void {
     this.llmCache.clear();
+    this._contextModelBudgets?.clear();
     this._github = undefined;
     this._embedder = undefined;
   }

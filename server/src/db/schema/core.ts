@@ -25,7 +25,7 @@ export const workspaceMembers = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    role: text('role', { enum: ['owner', 'member'] }).notNull().default('member'),
+    role: text('role', { enum: ['owner', 'member', 'viewer'] }).notNull().default('member'),
   },
   (t) => ({ pk: primaryKey({ columns: [t.workspaceId, t.userId] }) }),
 );

@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, jsonb, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, boolean, jsonb, primaryKey, uniqueIndex } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces, users } from './core';
 import { skills } from './skills';
@@ -33,7 +33,7 @@ export const agents = pgTable('agents', {
   version: integer('version').notNull().default(1),
   createdBy: uuid('created_by').references(() => users.id),
   createdAt: now(),
-});
+}, (t) => [uniqueIndex('agents_ws_id_uq').on(t.workspaceId, t.id)]);
 
 export const agentVersions = pgTable(
   'agent_versions',

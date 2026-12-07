@@ -11,11 +11,12 @@ Follow the package that owns the observable behavior.
 
 Cross-package acceptance criteria belong here. The [roadmap](../README.md#roadmap) describes planned milestones.
 
-The [planner](../docs/development-agents.md#planner) saves its Markdown specifications in this directory. Planner specs can link package-owned specifications for existing behavior.
+Use the [specification workflow](../docs/spec-creator.md) to draft new specifications in the owning folder. Cross-package specifications can link package-owned specifications for existing behavior.
 
 - [Latest review cost on PR cards](pr-card-run-cost.md)
 - [Finding icons and previews](pr-finding-previews.md)
 - [Agent skills](agent-skills.md)
+- [Project Context](project-context.md) · [Studio guide](../docs/project-context.md)
 - [Conventions Extractor](conventions-extractor.md)
 - [PR Intent Layer](intent-layer.md)
 - [Smart Diff](smart-diff.md)

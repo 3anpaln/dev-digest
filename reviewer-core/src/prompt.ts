@@ -33,6 +33,35 @@ export function wrapUntrusted(label: string, content: string): string {
   return `<untrusted source="${label}">\n${safe}\n</untrusted>`;
 }
 
+export interface ProjectContextDocument {
+  path: string;
+  content: string;
+}
+
+const PROJECT_CONTEXT_HEADING = '## Project context';
+const PROJECT_CONTEXT_INSTRUCTIONS =
+  'Use attached project documents as evidence of applicable project invariants. If the diff violates one, ' +
+  'explain the violation, cite the document by its repository-relative path, and ground the finding in the changed lines. ' +
+  'Read the source attribute as the path with any HTML character references decoded.';
+
+export function serializeProjectContext(documents: readonly ProjectContextDocument[]): {
+  block: string | null;
+  documents: ProjectContextDocument[];
+} {
+  if (!documents.length) return { block: null, documents: [] };
+  const included = documents.map(({ path, content }) => ({
+    path,
+    content: content.replace(/<(?=\s*(?:\/\s*)?untrusted\b)/gi, '&lt;'),
+  }));
+  const blocks = included.map(({ path, content }) => {
+    const label = path.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+      .replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+      .replace(/[\u0000-\u001f\u007f]/g, (character) => `&#${character.charCodeAt(0)};`);
+    return `<untrusted source="${label}">\n${content}\n</untrusted>`;
+  });
+  return { block: `${PROJECT_CONTEXT_HEADING}\n${blocks.join('\n\n')}`, documents: included };
+}
+
 /** Cap the PR description so a huge author body can't blow the token budget. */
 const MAX_PR_DESCRIPTION_CHARS = 4000;
 
@@ -45,6 +74,7 @@ export interface PromptParts {
   memory?: string[];
   /** Project-context spec chunks (untrusted content). */
   specs?: string[];
+  projectContext?: readonly ProjectContextDocument[];
   /**
    * Repo skeleton / map (T3): top-ranked symbols by signature, token-budgeted.
    * Untrusted (derived from repo code) — delimiter-wrapped. Rendered before
@@ -94,7 +124,10 @@ export interface AssembledPrompt {
  * appended to the system message.
  */
 export function assemblePrompt(parts: PromptParts): AssembledPrompt {
-  const system = `${parts.system}\n\n${INJECTION_GUARD}` + (hasExplicitScope(parts.intent) ? `\n\n${SCOPE_INSTRUCTIONS}` : '');
+  const projectContext = serializeProjectContext(parts.projectContext ?? []).block;
+  const system = `${parts.system}\n\n${INJECTION_GUARD}` +
+    (hasExplicitScope(parts.intent) ? `\n\n${SCOPE_INSTRUCTIONS}` : '') +
+    (projectContext ? `\n\n${PROJECT_CONTEXT_INSTRUCTIONS}` : '');
 
   const skillsBlock =
     parts.skills && parts.skills.length > 0 ? parts.skills.join('\n\n') : undefined;
@@ -129,7 +162,8 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
     userSections.push(`## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}`);
   }
-  if (specsBlock) userSections.push(`## Project context\n${specsBlock}`);
+  if (projectContext) userSections.push(projectContext);
+  else if (specsBlock) userSections.push(`${PROJECT_CONTEXT_HEADING}\n${specsBlock}`);
   if (parts.callers && parts.callers.trim().length > 0) {
     userSections.push(
       `## Callers of changed symbols\n${wrapUntrusted('callers', parts.callers)}`,
@@ -148,7 +182,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     system,
     skills: skillsBlock ?? null,
     memory: memoryBlock ?? null,
-    specs: specsBlock ?? null,
+    specs: projectContext ?? specsBlock ?? null,
     callers: parts.callers ?? null,
     repo_map: parts.repoMap ?? null,
     pr_description: prDescription ?? null,

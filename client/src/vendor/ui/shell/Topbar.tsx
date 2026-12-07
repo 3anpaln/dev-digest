@@ -46,13 +46,14 @@ export function Topbar({ ctx, crumb = [] }: { ctx: ShellContext; crumb?: Crumb[]
         })}
       </div>
       <button
+        aria-label="Search or jump to"
         onClick={ctx.onOpenCommandPalette}
         style={{
           marginLeft: "auto",
           display: "flex",
           alignItems: "center",
           gap: 10,
-          width: 260,
+          width: "var(--studio-search-width, 260px)",
           padding: "8px 14px",
           borderRadius: 7,
           border: "1px solid var(--border)",

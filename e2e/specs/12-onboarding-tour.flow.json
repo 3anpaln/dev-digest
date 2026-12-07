@@ -1,0 +1,31 @@
+{
+  "name": "Open, navigate, and share the seeded Onboarding Tour",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "Open the seeded repository" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "Wait for the workspace" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Onboarding Tour"], "label": "Open the Workspace tour" },
+    { "cmd": ["wait", "--text", "The Payments API delegates persistence to the service layer."], "label": "Read the saved architecture overview" },
+    { "cmd": ["wait", "--fn", "Array.from(document.querySelectorAll('details[id^=tour-] summary')).map(x => x.textContent.trim()).join('|') === 'Architecture overview|Critical paths|How to run locally|Guided reading path|First tasks'"], "label": "Check the order of all five sections" },
+    { "cmd": ["click", "#tour-setup summary"], "label": "Collapse the setup section" },
+    { "cmd": ["wait", "--fn", "!document.querySelector('#tour-setup').open"], "label": "Confirm the setup section is closed" },
+    { "cmd": ["find", "role", "link", "click", "--name", "How to run locally"], "label": "Reveal the setup section from On this page" },
+    { "cmd": ["wait", "--fn", "document.querySelector('#tour-setup').open && document.activeElement === document.querySelector('#tour-setup summary')"], "label": "Focus the revealed disclosure" },
+    { "cmd": ["wait", "--fn", "(() => { const url = new URL(document.querySelector('#tour-setup a').href); const parts = url.pathname.split('/'); return url.origin === 'https://github.com' && parts.slice(1, 4).join('/') === 'acme/payments-api/blob' && /^[a-f0-9]{40}$/.test(parts[4]) && parts[5] === 'README.md'; })()"], "label": "Verify the source link pins the tour commit" },
+    { "cmd": ["eval", "Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.tourClipboard = text; } })"], "label": "Capture clipboard writes without OS permissions" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Copy command"], "label": "Copy the exact documented command" },
+    { "cmd": ["wait", "--fn", "window.tourClipboard === 'pnpm dev --filter \"payments api\"'"], "label": "Check the copied quotes and arguments" },
+    { "cmd": ["wait", "--text", "Command copied."], "label": "Check command copy feedback" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Share link"], "label": "Copy the latest-tour link" },
+    { "cmd": ["wait", "--fn", "window.tourClipboard === location.origin + location.pathname"], "label": "Check the repository link without the section hash" },
+    { "cmd": ["reload"], "label": "Reload the direct URL with its section hash" },
+    { "cmd": ["wait", "--fn", "document.querySelector('#tour-setup')?.open"], "label": "Restore the linked setup section on reload" },
+    { "cmd": ["set", "viewport", "390", "844"], "label": "Check the tour at a narrow viewport" },
+    { "cmd": ["wait", "--fn", "document.documentElement.scrollWidth === window.innerWidth && document.querySelector('#tour-setup').getBoundingClientRect().right <= window.innerWidth"], "label": "Check that the tour fits without page-wide scrolling" },
+    { "cmd": ["focus", "#tour-setup summary"], "label": "Focus the disclosure with the keyboard" },
+    { "cmd": ["press", "Enter"], "label": "Close the disclosure with Enter" },
+    { "cmd": ["wait", "--fn", "!document.querySelector('#tour-setup').open"], "label": "Confirm the disclosure closed" },
+    { "cmd": ["set", "viewport", "1280", "900"], "label": "Restore the desktop viewport" },
+    { "cmd": ["open", "{BASE}/onboarding"], "label": "Open the existing add-repository route" },
+    { "cmd": ["wait", "--text", "Repository URL"], "label": "Confirm the add-repository form still renders" }
+  ]
+}

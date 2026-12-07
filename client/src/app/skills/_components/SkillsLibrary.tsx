@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Badge, Button, Icon, Markdown, Tabs, Toggle } from "@devdigest/ui";
 import type { EditableSkill } from "@devdigest/shared";
 import { AppShell } from "../../../components/app-shell";
+import { AttachmentSelector } from "@/components/project-context/AttachmentSelector";
 import { SKILL_TYPES, SkillTypeBadge } from "../../../components/SkillTypeBadge";
 import { ApiError } from "../../../lib/api";
 import { useSaveSkill, useSkillCardAction, useSkills, type SkillFields } from "../../../lib/hooks/skills";
@@ -218,6 +219,11 @@ export function SkillsLibrary() {
                     </Button>
                   </div>
                 </form>
+              )}
+              {tab === "config" && skill && (
+                <div className={styles.projectContext}>
+                  <AttachmentSelector targetType="skill" targetId={skill.id} />
+                </div>
               )}
               {tab === "preview" && skill && <section>
                 <h3>Preview <small>v{skill.version}</small></h3>

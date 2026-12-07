@@ -78,6 +78,7 @@ button.cardDescription { position: relative; z-index: 1; cursor: help; }
 .hint, .detail h3 small, .version time { color: var(--text-secondary); }
 .hint { margin-block: 8px 16px; }
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 72rem; }
+.projectContext { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .form label { display: grid; gap: 6px; }
 .addDialog {
   width: min(40rem, calc(100% - 2rem));

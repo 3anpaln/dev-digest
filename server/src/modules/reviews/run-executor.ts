@@ -1,5 +1,5 @@
 import type { Container } from '../../platform/container.js';
-import type { PrIntentRecord, Provider, Review, RunSkill, RunTrace, UnifiedDiff } from '@devdigest/shared';
+import type { PrIntentRecord, PromptAssembly, Provider, Review, RunSkill, RunTrace, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
 import { RunLogger, savedLog } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
@@ -9,6 +9,7 @@ import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import { reviewUsage, UsageCollector, type UsageStage } from './model-usage.js';
+import { resolveReviewContext, type RunAttachment } from './project-context.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -41,6 +42,7 @@ export interface ReviewJob {
   skills: RunSkill[];
   skillBodies: string[];
   skillConfigurationFailed: boolean;
+  attachments: RunAttachment[] | undefined;
 }
 
 /**
@@ -101,6 +103,7 @@ export class ReviewRunExecutor {
     };
 
     let diff: UnifiedDiff;
+    const launchBaseSha = pull.baseSha;
     try {
       pull = await this.container.intent.refreshPull(pull, repo);
       diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
@@ -136,7 +139,9 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, job, runLog, intent, intentUsage);
+        const outcome = await this.runOneAgent(
+          workspaceId, pull, repo, diff, job, runLog, launchBaseSha ?? pull.baseSha, intent, intentUsage,
+        );
         logger?.info(
           {
             runId,
@@ -167,11 +172,14 @@ export class ReviewRunExecutor {
     diff: UnifiedDiff,
     job: ReviewJob,
     parentLog: RunLogger,
+    baseSha: string | null | undefined,
     intent?: PrIntentRecord,
     intentUsage?: UsageStage,
   ): Promise<RunOutcome> {
-    const { agent, runId, skills, skillBodies, skillConfigurationFailed } = job;
+    const { agent, runId, skills, skillBodies, skillConfigurationFailed, attachments } = job;
     let firstDispatchAt: string | undefined;
+    let firstAssembly: PromptAssembly | undefined;
+    let dispatchedContext: RunTrace['project_context'];
     let skillDispatchWrite: Promise<void> | undefined;
     const start = Date.now();
     const usage = new UsageCollector(agent.model);
@@ -184,6 +192,16 @@ export class ReviewRunExecutor {
 
     try {
       if (skillConfigurationFailed) throw new Error('Could not load the saved skills for this agent');
+      if (!attachments) throw new Error('Could not load saved Project Context attachments. Check the agent Context and enabled skills.');
+      const context = await resolveReviewContext(this.container.projectContext, {
+        workspaceId,
+        repoId: repo.id,
+        revision: baseSha,
+        provider: agent.provider as Provider,
+        model: agent.model,
+        attachments,
+        report: (message) => runLog.info(message),
+      });
       // Resolve the agent's LLM provider. (container.llm throws if the provider
       // key is missing — caught below and persisted as a failed run.)
       const llm = await runLog.step(
@@ -221,9 +239,16 @@ export class ReviewRunExecutor {
       const outcome = await reviewPullRequest({
         systemPrompt: agent.systemPrompt,
         skills: skillBodies,
-        onAttemptDispatch: () => {
+        ...(context && {
+          projectContext: context.documents,
+          maxOutputTokens: context.outputTokens,
+          checkInputBudget: context.checkInputBudget,
+        }),
+        onAttemptDispatch: (assembly) => {
           if (firstDispatchAt) return;
           firstDispatchAt = new Date().toISOString();
+          firstAssembly = assembly;
+          dispatchedContext = context?.evidence;
           runLog.info(`Using ${skills.length} ${skills.length === 1 ? 'skill' : 'skills'} in the review prompt`);
           if (skills.length === 0) return;
           skillDispatchWrite = this.repo.recordSkillDispatch(runId, firstDispatchAt).catch(() => {
@@ -326,7 +351,8 @@ export class ReviewRunExecutor {
           })),
           raw_output: outcome.raw,
           memory_pulled: [],
-          specs_read: [],
+          specs_read: dispatchedContext?.documents.map(({ path }) => path) ?? [],
+          ...(dispatchedContext && { project_context: dispatchedContext }),
           // Persisted log = the run's FULL event buffer (incl. shared pre-work:
           // diff load + intent), not just events recorded inside this method.
           log: savedLog(this.container.runBus, runId),
@@ -337,6 +363,10 @@ export class ReviewRunExecutor {
         }, firstDispatchAt);
 
         return { review, findings: findingRows, grounding, raw: outcome.review };
+      }).catch((error: unknown) => {
+        if (!context || error instanceof RunCancelledError) throw error;
+        // Query errors can contain model output which quotes the attached Markdown.
+        throw new Error('Could not persist the review and its run trace.');
       });
       runLog.result(`Persisted review ${result.review.id} with ${result.findings.length} finding(s)`);
       runLog.info('Run complete; trace persisted');
@@ -365,6 +395,11 @@ export class ReviewRunExecutor {
         .saveRunTrace(runId, {
           ...this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start),
           skills_used: firstDispatchAt ? skills : [],
+          ...(dispatchedContext && firstAssembly && {
+            prompt_assembly: firstAssembly,
+            specs_read: dispatchedContext.documents.map(({ path }) => path),
+            project_context: dispatchedContext,
+          }),
         }, firstDispatchAt)
         .catch(() => undefined);
       this.container.runBus.complete(runId);

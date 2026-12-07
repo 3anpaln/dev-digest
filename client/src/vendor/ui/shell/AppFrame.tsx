@@ -7,13 +7,16 @@ export function AppFrame({
   ctx,
   crumb,
   children,
+  className,
 }: {
   ctx: ShellContext;
   crumb?: Crumb[];
   children?: React.ReactNode;
+  className?: string;
 }) {
   return (
     <div
+      className={className}
       style={{
         display: "flex",
         width: "100%",

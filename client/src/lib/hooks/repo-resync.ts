@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { useRepoIntelStatus, useResyncRepoIntel } from "../../../../../../../lib/hooks/repo-intel";
+import { useRepoIntelStatus, useResyncRepoIntel } from "./repo-intel";
 
 const observationMs = 150_000;
 
 type ResyncState = { phase: "starting" | "failed" | "timeout" }
   | { phase: "waiting"; indexTimestamp: string };
 
-export function useBlastResync(repoId: string, available: boolean, refresh: () => void) {
+export function useRepoResync(repoId: string, available: boolean, refresh: () => void) {
   const [resync, setResync] = useState<ResyncState | null>(null);
   const waiting = resync?.phase === "waiting" ? resync : null;
   const busy = resync?.phase === "starting" || waiting !== null;

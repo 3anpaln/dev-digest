@@ -41,6 +41,7 @@
     { "cmd": ["wait", "--url", "**/skills?skill=**"], "label": "Open the saved skill in Skills Lab" },
     { "cmd": ["wait", "--text", "Flow billing conventions"], "label": "Verify the saved skill name" },
     { "cmd": ["find", "role", "link", "click", "--name", "Conventions"], "label": "Return to Conventions" },
+    { "cmd": ["wait", "--text", "Clear all decisions"], "label": "Wait for the saved convention decision to load" },
     { "cmd": ["find", "role", "button", "click", "--name", "Clear all decisions"], "label": "Open the warning" },
     { "cmd": ["find", "role", "button", "click", "--name", "Cancel", "--exact"], "label": "Cancel clearing decisions" },
     { "cmd": ["wait", "--text", "1 of 1 accepted"], "label": "Verify cancellation preserves the decision" },
