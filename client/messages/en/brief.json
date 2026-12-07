@@ -15,7 +15,7 @@
   "refreshing": "Refreshing brief…",
   "checkingRevision": "Checking the pull request revision…",
   "unverifiedDiff": "Refresh pull request details to open review focus in the current diff.",
-  "outdated": "This brief is outdated. Refresh it for the current revision.",
+  "outdated": "This brief is outdated.",
   "readError": "Could not load the saved brief.",
   "retryRead": "Retry loading brief",
   "partial": "The brief uses partial evidence. Some source data was unavailable or omitted.",

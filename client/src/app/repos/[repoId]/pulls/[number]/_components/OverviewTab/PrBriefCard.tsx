@@ -55,11 +55,13 @@ export function PrBriefCard({ prId, repoId, repoFullName, revision, detailConfir
       </header>
 
       <div role="status" aria-live="polite" className={s.status}>
+        {outdated && <p>{t("outdated")}</p>}
         {pending ? t(brief ? "refreshing" : "generating") :
           read.isLoading ? t("loading") :
-          outdated ? t("outdated") :
-          brief && !detailMatches ? t("checkingRevision") :
-          brief?.review_focus.length && !filesCurrent ? t("unverifiedDiff") : ""}
+          !outdated && (
+            brief && !detailMatches ? t("checkingRevision") :
+            brief?.review_focus.length && !filesCurrent ? t("unverifiedDiff") : ""
+          )}
       </div>
       {read.isError && (
         <p role="alert" className={s.notice}>

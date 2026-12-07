@@ -119,8 +119,37 @@ it("waits for detail confirmation and disables focus links for either outdated S
   }
 });
 
-it.each(["smartOrder", "originalOrder"] as const)("opens the file and focuses a target in %s", async (order) => {
-  const entry = { path: "src/entry.ts", additions: 200, deletions: 0, patch: "@@ -0,0 +12 @@\n+new entry" };
+it("keeps an outdated brief marked while a refresh resumes after reload", async () => {
+  const currentRevision = { base_sha: saved.base_sha, head_sha: "new-head" };
+  const currentBrief = { ...saved, ...currentRevision, summary: "Explain the updated entry point." };
+  let state: PrBriefResponse = { revision: currentRevision, brief: saved, generation: { status: "pending" } };
+  const request = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(state));
+  vi.stubGlobal("fetch", request);
+
+  render(context(overview(currentRevision)));
+  expect(await screen.findByText("Refreshing brief…")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Refreshing brief…");
+  expect(screen.getByText("This brief is outdated.")).toBeVisible();
+  expect(screen.getByText(saved.summary)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "src/entry.ts:12" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Refresh brief" })).toBeDisabled();
+
+  state = { ...state, brief: currentBrief, generation: { status: "idle" } };
+  expect(await screen.findByText(currentBrief.summary)).toBeVisible();
+  expect(screen.queryByText(/This brief is outdated/)).toBeNull();
+  expect(screen.queryByText("Refreshing brief…")).toBeNull();
+  expect(screen.getByRole("button", { name: "src/entry.ts:12" })).toBeEnabled();
+  expect(request.mock.calls.every(([, init]) => init?.method !== "POST")).toBe(true);
+});
+
+it.each(["smartOrder", "originalOrder"] as const)("focuses the added line after a diff marker in %s", async (order) => {
+  const noNewlineMarker = "\\ No newline at end of file";
+  const entry = {
+    path: "src/entry.ts",
+    additions: 200,
+    deletions: 1,
+    patch: ["@@ -12 +12 @@", "-old entry", noNewlineMarker, "+new entry", noNewlineMarker].join("\n"),
+  };
   const findings = { path: "src/other.ts", additions: 1, deletions: 0, patch: null };
   let revealGrouping!: () => void;
   const grouping = new Promise<void>((resolve) => { revealGrouping = resolve; });
@@ -143,6 +172,7 @@ it.each(["smartOrder", "originalOrder"] as const)("opens the file and focuses a 
   fireEvent.click(await screen.findByRole("button", { name: "src/entry.ts:12" }));
   revealGrouping();
   await waitFor(() => expect(document.activeElement).toHaveTextContent("new entry"));
+  expect(screen.getAllByText(noNewlineMarker)).toHaveLength(2);
   expect(screen.getByRole("button", { name: /src\/entry.ts/ })).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("button", { name: order === "smartOrder" ? "Smart order" : "Original order" }))
     .toHaveAttribute("aria-pressed", "true");
