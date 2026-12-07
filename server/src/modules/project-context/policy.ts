@@ -17,7 +17,11 @@ const defaultRoots: readonly DocumentRoot[] = [
 const invalidCharacters = /[\\\u0000-\u001f\u007f\ufffd]/u;
 
 export function validDocumentPath(path: string): boolean {
-  return path.length <= MAX_PATH_LENGTH && path.endsWith('.md') && !/^[a-z]:/i.test(path)
+  return path.endsWith('.md') && validRepositoryPath(path);
+}
+
+export function validRepositoryPath(path: string): boolean {
+  return path.length <= MAX_PATH_LENGTH && !/^[a-z]:/i.test(path)
     && !invalidCharacters.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..');
 }
 

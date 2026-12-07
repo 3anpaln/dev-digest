@@ -46,6 +46,52 @@ export const Onboarding = z.object({
 });
 export type Onboarding = z.infer<typeof Onboarding>;
 
+const OnboardingRevision = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+const OnboardingCount = z.number().int().nonnegative();
+
+export const OnboardingTour = z.object({
+  version: z.literal(1),
+  branch: z.string().min(1),
+  revision: OnboardingRevision,
+  indexed_files: OnboardingCount.nullable(),
+  partial: z.boolean(),
+  sections: z.object({
+    architecture: z.object({ overview: z.string(), diagram: z.string().nullable() }),
+    critical_paths: z.array(z.object({ title: z.string(), description: z.string(), files: z.array(OnboardingLink) })),
+    setup: z.array(z.object({ command: z.string(), description: z.string(), source: OnboardingLink })),
+    reading_path: z.array(OnboardingLink.extend({ description: z.string() })),
+    first_tasks: z.array(z.object({ title: z.string(), description: z.string(), completion: z.string().optional(), files: z.array(OnboardingLink) })),
+  }),
+  notices: z.object({
+    architecture: z.string().optional(),
+    critical_paths: z.string().optional(),
+    setup: z.string().optional(),
+    reading_path: z.string().optional(),
+    first_tasks: z.string().optional(),
+  }),
+});
+export type OnboardingTour = z.infer<typeof OnboardingTour>;
+
+export const OnboardingAttempt = z.object({
+  id: z.string().uuid(),
+  status: z.enum(['queued', 'running', 'done', 'failed']),
+  queued_at: z.string().datetime(),
+  finished_at: z.string().datetime().nullable(),
+});
+export type OnboardingAttempt = z.infer<typeof OnboardingAttempt>;
+
+export const OnboardingPage = z.object({
+  can_generate: z.boolean(),
+  readiness: z.enum(['ready', 'partial', 'disabled', 'publishing', 'failed', 'unavailable']),
+  current_revision: OnboardingRevision.nullable(),
+  attempt: OnboardingAttempt.nullable(),
+  saved: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('ready'), generated_at: z.string().datetime(), tour: OnboardingTour }),
+    z.object({ status: z.literal('regeneration_required'), generated_at: z.string().datetime() }),
+  ]).nullable(),
+});
+export type OnboardingPage = z.infer<typeof OnboardingPage>;
+
 // ---- Eval ----
 export const EvalPerTrace = z.object({
   name: z.string(),

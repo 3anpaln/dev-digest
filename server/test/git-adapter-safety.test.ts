@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, mkdir, writeFile, readFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { SimpleGitClient, UnsafeClonePathError } from '../src/adapters/git/simple-git.js';
 
 /**
@@ -22,6 +22,8 @@ let cloneDir: string;
 let upstream: string;
 
 beforeAll(async () => {
+  // simple-git filters the host's injected configuration separately from its key count.
+  vi.stubEnv('GIT_CONFIG_COUNT', undefined);
   work = await mkdtemp(join(tmpdir(), 'dd-git-safety-'));
   cloneDir = join(work, 'clones');
   upstream = join(work, 'upstream');
@@ -30,11 +32,13 @@ beforeAll(async () => {
   run(upstream, 'config', 'user.email', 't@example.com');
   run(upstream, 'config', 'user.name', 't');
   await writeFile(join(upstream, 'README.md'), 'hello\n');
+  await writeFile(join(upstream, '.gitattributes'), 'README.md text eol=lf\n');
   run(upstream, 'add', '.');
   run(upstream, 'commit', '-q', '-m', 'init');
 });
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
   await rm(work, { recursive: true, force: true });
 });
 
@@ -42,7 +46,7 @@ describe('SimpleGitClient.clonePathFor', () => {
   const client = () => new SimpleGitClient('/tmp/dd-clones');
 
   it('maps owner/name under cloneDir', () => {
-    expect(client().clonePathFor({ owner: 'acme', name: 'widgets' })).toBe('/tmp/dd-clones/acme/widgets');
+    expect(client().clonePathFor({ owner: 'acme', name: 'widgets' })).toBe(resolve('/tmp/dd-clones', 'acme', 'widgets'));
   });
 
   it.each([

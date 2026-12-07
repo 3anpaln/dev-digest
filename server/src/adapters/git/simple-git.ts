@@ -2,6 +2,8 @@ import { simpleGit, type SimpleGit } from 'simple-git';
 import { join, resolve, sep } from 'node:path';
 import { mkdir, readFile, access, rm, realpath } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import type {
   GitClient,
   RepoRef,
@@ -12,7 +14,7 @@ import type {
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './diff-parser.js';
 import type { DocumentRead } from '../../modules/project-context/ports.js';
-import { validDocumentPath, validRevision } from '../../modules/project-context/policy.js';
+import { validDocumentPath, validRepositoryPath, validRevision } from '../../modules/project-context/policy.js';
 
 /**
  * Depth fetched by `sync()`. Deeper than the shallow clone (CLONE_DEPTH=1) so the
@@ -20,6 +22,7 @@ import { validDocumentPath, validRevision } from '../../modules/project-context/
  * when it isn't, the indexer falls back to a full reindex.
  */
 const RESYNC_FETCH_DEPTH = 50;
+const execGit = promisify(execFile);
 
 /** Only origin whose clones/fetches ever receive the GitHub token. */
 const GITHUB_ORIGIN = 'https://github.com/';
@@ -255,6 +258,18 @@ export class SimpleGitClient implements GitClient {
     return paths;
   }
 
+  async listTourPaths(repo: RepoRef, commit: string, signal: AbortSignal): Promise<string[]> {
+    if (!validRevision(commit)) throw new Error('Invalid source commit');
+    const { stdout } = await execGit('git', ['ls-tree', '-r', '-z', '--full-tree', `${commit}^{commit}`], {
+      cwd: this.clonePathFor(repo), maxBuffer: 4 * 1024 * 1024, timeout: 10_000, signal, encoding: 'buffer',
+    });
+    const tree = new TextDecoder('utf-8', { fatal: true }).decode(stdout);
+    const entries = tree.split('\0');
+    if (entries.length > 25_001) throw new Error('Repository exceeds the onboarding discovery limit.');
+    return entries.flatMap((entry) => /^100(?:644|755) blob [a-f0-9]+\t/.test(entry)
+      ? [entry.slice(entry.indexOf('\t') + 1)] : []);
+  }
+
   async readSourceAt(repo: RepoRef, commit: string, path: string, maxBytes: number): Promise<string | null> {
     if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Invalid source commit');
     const git = this.git(repo);
@@ -265,7 +280,12 @@ export class SimpleGitClient implements GitClient {
   }
 
   async readProjectDocumentAt(repo: RepoRef, commit: string, path: string, maxBytes: number): Promise<DocumentRead> {
-    if (!validRevision(commit) || !validDocumentPath(path)) throw new Error('Invalid document lookup');
+    if (!validDocumentPath(path)) throw new Error('Invalid document lookup');
+    return this.readTourFile(repo, commit, path, maxBytes);
+  }
+
+  async readTourFile(repo: RepoRef, commit: string, path: string, maxBytes: number): Promise<DocumentRead> {
+    if (!validRevision(commit) || !validRepositoryPath(path)) throw new Error('Invalid source lookup');
     const git = this.git(repo);
     const entry = await git.raw(['--literal-pathspecs', 'ls-tree', '-z', '-l', `${commit}^{commit}`, '--', path]);
     if (!entry) return { status: 'missing' };

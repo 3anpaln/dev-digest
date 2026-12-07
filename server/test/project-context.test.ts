@@ -75,6 +75,10 @@ describe('Project Context repository policy', () => {
       git('update-ref', 'refs/remotes/origin/main', head);
 
       expect(await adapter.branchHead(project, 'main')).toBe(head);
+      const tourSignal = new AbortController().signal;
+      expect(await adapter.listTourPaths(project, base, tourSignal)).not.toContain('docs/link.md');
+      expect(await adapter.readTourFile(project, base, 'docs/guide.md', DOCUMENT_LIMIT)).toEqual({ status: 'found', content });
+      expect(await adapter.readTourFile(project, base, 'docs/invalid.md', DOCUMENT_LIMIT)).toEqual({ status: 'unreadable' });
       expect(await adapter.listTrackedSourcePaths(project, base)).not.toContain('docs/link.md');
       expect(await adapter.readProjectDocumentAt(project, base, 'docs/guide.md', DOCUMENT_LIMIT)).toEqual({ status: 'found', content });
       expect(await adapter.readProjectDocumentAt(project, head, 'docs/guide.md', DOCUMENT_LIMIT)).toEqual({ status: 'found', content: '# Head' });

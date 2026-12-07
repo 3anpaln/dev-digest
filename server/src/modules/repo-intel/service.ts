@@ -33,6 +33,7 @@ import type {
   BlastResult,
   FileRankRow,
   IndexResult,
+  IndexedTourSnapshot,
   IndexState,
   RefRow,
   RepoIntel,
@@ -196,6 +197,18 @@ export class RepoIntelService implements RepoIntel {
     } catch {
       return missingIndexState(repoId);
     }
+  }
+
+  async getTourSnapshot(repoId: string, revision: string): Promise<IndexedTourSnapshot | null> {
+    if (!this.container.config.repoIntelEnabled) return null;
+    return this.repo.readSnapshot(async (repository) => {
+      const state = await readPublishedIndexState(repository, repoId);
+      if (state.publishing || state.degraded || state.indexerVersion !== INDEXER_VERSION ||
+          state.lastIndexedSha !== revision || (state.status !== 'full' && state.status !== 'partial')) return null;
+      const paths = (await repository.getRankedPaths(repoId, 40)).map(({ path }) => path);
+      const edges = await repository.getEdgesBetween(repoId, paths, 100);
+      return { state, paths, edges };
+    });
   }
 
   // -------------------------------------------------------------------------

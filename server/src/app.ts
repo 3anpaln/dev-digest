@@ -65,7 +65,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  const container = new Container(config, db, opts.overrides);
+  const container = new Container(config, db, opts.overrides, (jobId) => {
+    app.log.error({ jobId }, 'onboarding job state update failed');
+  });
   app.decorate('container', container);
 
   // Reap runs left 'running' by a previous (now-dead) process — otherwise they
@@ -183,8 +185,25 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(plugin);
   }
 
-  // Close the db handle we created on shutdown.
-  if (handle) app.addHook('onClose', async () => handle.close());
+  if (config.nodeEnv !== 'test') {
+    let recovery: Promise<void> | undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const recover = () => recovery ??= container.recoverOnboardingAttempts().catch(() => {
+      app.log.warn('onboarding attempt recovery failed');
+    }).finally(() => { recovery = undefined; });
+    app.addHook('onReady', async () => {
+      await recover();
+      timer = setInterval(() => { void recover(); }, 30_000);
+      timer.unref();
+    });
+    app.addHook('onClose', async () => {
+      clearInterval(timer);
+      await recovery;
+      await handle?.close();
+    });
+  } else if (handle) {
+    app.addHook('onClose', async () => handle.close());
+  }
 
   return app;
 }

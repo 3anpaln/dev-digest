@@ -107,6 +107,11 @@ export class JobRunner {
     return { id: jobId, done };
   }
 
+  /** Use the shared concurrency limit while the feature owns every durable state transition. */
+  scheduleManaged(jobId: string, run: () => Promise<void>): EnqueuedJob {
+    return { id: jobId, done: this.queue.add(run) as Promise<void> };
+  }
+
   /** Wait for the queue to drain (useful in tests). */
   async onIdle(): Promise<void> {
     await this.queue.onIdle();

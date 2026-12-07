@@ -50,10 +50,14 @@
     { "cmd": ["open", "{BASE}/skills"], "label": "Open the shared Skills library" },
     { "cmd": ["wait", "--text", "Route compatibility"], "label": "Wait for the seeded skill" },
     { "cmd": ["find", "text", "Route compatibility", "click", "--exact"], "label": "Open the route compatibility skill" },
+    { "cmd": ["wait", "--fn", "document.querySelector('aside[aria-label=\"Skills library\"] button[aria-current=\"true\"]')?.textContent.trim() === 'Route compatibility'"], "label": "Wait for the selected skill to replace the default" },
     { "cmd": ["wait", "--text", "Project context to use"], "label": "Verify the project-scoped skill selector" },
     { "cmd": ["wait", "input[aria-label='Attach docs/architecture.md']:enabled"], "label": "Wait for the skill's catalog and saved selection" },
-    { "cmd": ["find", "role", "checkbox", "click", "--name", "Attach docs/architecture.md"], "label": "Attach repository guidance to the shared skill" },
+    { "cmd": ["check", "input[aria-label='Attach docs/architecture.md']:enabled"], "label": "Attach repository guidance to the shared skill" },
+    { "cmd": ["wait", "--text", "Model input budget unverified."], "label": "Wait for the attachment estimate to settle before saving" },
     { "cmd": ["find", "role", "button", "click", "--name", "Save attachments"], "label": "Save the skill's attachments for this project" },
-    { "cmd": ["wait", "--text", "Attachments saved."], "label": "Verify skill attachment persistence" }
+    { "cmd": ["wait", "--text", "Attachments saved."], "label": "Verify skill attachment save feedback" },
+    { "cmd": ["reload"], "label": "Reload the shared skill" },
+    { "cmd": ["wait", "input[aria-label='Attach docs/architecture.md']:checked:enabled"], "label": "Verify the saved attachment survived reload" }
   ]
 }

@@ -1,0 +1,89 @@
+.page {
+  width: min(100%, 1280px);
+  margin-inline: auto;
+  padding: clamp(18px, 4vw, 44px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.header, .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.header { justify-content: space-between; margin-bottom: 20px; }
+.header h1 { margin: 0; font-size: clamp(23px, 4vw, 32px); letter-spacing: -.025em; }
+.header h1 span { color: var(--accent); }
+.state, .metadata, .section {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+.state { padding: 20px; }
+.state h2 { margin: 0 0 6px; font-size: 18px; }
+.state p { margin: 0 0 8px; }
+.notices { display: grid; justify-items: start; gap: 8px; color: var(--text-secondary); }
+.notices:not(:empty) { margin-bottom: 16px; }
+.notices p, .feedback { margin: 0; }
+.feedback { color: var(--text-secondary); }
+.metadata {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  margin: 0 0 22px;
+  padding: 14px 18px;
+  gap: 14px 24px;
+}
+.metadata dt { color: var(--text-secondary); font-size: 12px; }
+.metadata dd { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+.layout { display: grid; grid-template-areas: "contents sections"; grid-template-columns: 185px minmax(0, 1fr); gap: 24px; align-items: start; }
+.contents { grid-area: contents; position: sticky; top: 14px; padding: 12px 14px 12px 0; border-inline-end: 1px solid var(--border); }
+.contents h2 { margin: 0 0 8px; font-size: 13px; }
+.contents ul, .entries, .sources { list-style: none; margin: 0; padding: 0; }
+.contents a { display: inline-block; padding: 5px 0; color: var(--text-secondary); font-size: 13px; }
+.page a:hover { color: var(--accent); text-decoration: underline; }
+.sections { grid-area: sections; display: grid; gap: 12px; min-width: 0; }
+.section { scroll-margin-top: 12px; min-width: 0; }
+.section summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 15px;
+  cursor: pointer;
+  list-style: none;
+}
+.section summary::-webkit-details-marker { display: none; }
+.section summary:focus-visible, .contents a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.section h2 { margin: 0; font-size: 15px; }
+.sectionIcon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 7px; background: var(--bg-elevated); color: var(--accent); }
+.chevron { margin-inline-start: auto; flex-shrink: 0; color: var(--text-secondary); }
+.section[open] .chevron { transform: rotate(180deg); }
+.body { padding: 0 16px 16px; }
+.body p { margin: 0 0 8px; line-height: 1.55; white-space: pre-line; }
+.sectionNotice { color: var(--text-secondary); }
+.entries > li + li, .steps > li + li { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+.entries h3 { margin: 0 0 4px; font-size: 14px; }
+.steps { margin: 0; padding-inline-start: 24px; }
+.sources { display: flex; gap: 8px 14px; flex-wrap: wrap; }
+.source { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); max-width: 100%; }
+.source svg { flex-shrink: 0; }
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  background: var(--bg-elevated);
+  border-radius: 6px;
+}
+.command pre { min-width: 0; max-width: 100%; overflow-x: auto; margin: 0; font-size: 13px; }
+
+@media (max-width: 1040px) {
+  .layout { grid-template-areas: "contents" "sections"; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .contents { position: static; border-inline-end: none; }
+  .contents ul { display: flex; flex-wrap: wrap; column-gap: 14px; }
+}
+
+@media (max-width: 760px) {
+  .frame { --studio-sidebar-width: 100%; --studio-search-width: auto; flex-direction: column; }
+  .frame > div > header { padding-inline: 12px !important; gap: 8px !important; }
+  .frame > div > header > div:first-child { overflow: hidden; }
+  .frame > div > header > button > span, .frame > div > header > button > kbd { display: none; }
+}

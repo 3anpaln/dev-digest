@@ -37,6 +37,13 @@ import { ProjectContextModelBudgets } from '../modules/project-context/model-bud
 import { ProjectContextTokenizer } from '../adapters/tokenizer/project-context.js';
 import { projectContextGit } from '../adapters/git/project-context.js';
 import { withTimeout } from './resilience.js';
+import { OnboardingService } from '../modules/onboarding/service.js';
+import { OnboardingPersistence } from '../modules/onboarding/persistence.js';
+import { OnboardingWorker } from '../modules/onboarding/worker.js';
+import { createTourGenerator } from '../modules/onboarding/generator.js';
+import type { TourGit } from '../modules/onboarding/evidence.js';
+import { resolveFeatureModel } from '../modules/settings/feature-models.js';
+import { parseImports } from '../adapters/astgrep/index.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -87,15 +94,53 @@ export class Container {
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
   private _projectContext?: ProjectContextService;
+  private _onboarding?: OnboardingService;
   private _contextModelBudgets?: ProjectContextModelBudgets;
 
-  constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
+  constructor(
+    config: AppConfig, db: Db, private overrides: ContainerOverrides = {},
+    private readonly reportOnboardingJobError: (jobId: string) => void = () => {},
+  ) {
     this.config = config;
     this.db = db;
     this.secrets = overrides.secrets ?? new LocalSecretsProvider(config.secretsPath);
     this.auth = overrides.auth ?? new LocalNoAuthProvider(db);
     this.runBus = runBus;
     this.jobs = new JobRunner(db);
+  }
+
+  get onboarding(): OnboardingService {
+    if (this._onboarding) return this._onboarding;
+    const store = new OnboardingPersistence(this.db);
+    const git = this.git as GitClient & Partial<TourGit>;
+    const generate = createTourGenerator({
+      project: (job) => store.project(job),
+      index: this.repoIntel,
+      git: {
+        listTourPaths: (...args) => {
+          if (!git.listTourPaths) throw new Error('Revision-bound tour discovery is unavailable.');
+          return git.listTourPaths(...args);
+        },
+        readTourFile: (...args) => {
+          if (!git.readTourFile) throw new Error('Revision-bound tour file reads are unavailable.');
+          return git.readTourFile(...args);
+        },
+      },
+      llm: (provider) => this.llm(provider),
+      runtimeImports: (path, source) => parseImports(path, source)
+        .filter((entry) => !entry.isType).map((entry) => entry.source),
+    });
+    const worker = new OnboardingWorker(store, this.jobs, generate, this.reportOnboardingJobError);
+    this._onboarding = new OnboardingService(store, this.repoIntel, this.config.repoIntelEnabled, {
+      worker,
+      branchHead: (repo, branch) => git.branchHead(repo, branch),
+      model: (workspaceId) => resolveFeatureModel(this, workspaceId, 'onboarding'),
+    });
+    return this._onboarding;
+  }
+
+  recoverOnboardingAttempts() {
+    return new OnboardingPersistence(this.db).recoverExpired();
   }
 
   get git(): GitClient {

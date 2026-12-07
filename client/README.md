@@ -47,6 +47,8 @@ Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 
 Workspace → Project Context shows Markdown at the synced default branch revision. Save or download private Markdown drafts for manual publication. Agent and skill editors use the active project's catalog for attachments and token estimates. A review reads the saved attachments at its PR base revision, and its trace retains the exact dispatched text.
 
+Workspace → Onboarding Tour shows the last saved tour for the selected repository. Owners and members can generate a new tour from the published default-branch index. Source links pin the tour's commit, and share links open the latest saved tour through Studio.
+
 ## Testing
 
 Component/interaction tests (`*.test.tsx`) run under vitest + jsdom with `fetch`

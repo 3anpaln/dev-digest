@@ -81,7 +81,7 @@ jobs:
         working-directory: reviewer-core
         run: npm ci
 
-      - name: Seed the Project Context checkout and trace
+      - name: Seed the Project Context checkout, trace, and onboarding tour
         working-directory: server
         run: |
           fixture_dir="$(mktemp -d "$RUNNER_TEMP/devdigest-e2e-clones.XXXXXXXX")"

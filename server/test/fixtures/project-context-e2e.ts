@@ -4,9 +4,10 @@ import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { and, eq } from 'drizzle-orm';
 import { serializeProjectContext } from '@devdigest/reviewer-core';
-import type { RunTrace } from '@devdigest/shared';
+import type { OnboardingTour, RunTrace } from '@devdigest/shared';
 import { createDb } from '../../src/db/client.js';
 import * as schema from '../../src/db/schema.js';
+import { INDEXER_VERSION } from '../../src/modules/repo-intel/constants.js';
 
 const exec = promisify(execFile);
 const path = 'specs/architecture.md';
@@ -32,13 +33,15 @@ async function seedCheckout(root: string) {
   await mkdir(join(checkout, 'docs'));
   await writeFile(join(checkout, path), publishedText);
   await writeFile(join(checkout, 'docs/architecture.md'), '# Architecture notes\n');
-  await git('add', '--', 'specs', 'docs');
+  await writeFile(join(checkout, 'README.md'), '# Payments API\n\n```bash\npnpm dev --filter "payments api"\n```\n');
+  await git('add', '--', 'specs', 'docs', 'README.md');
   await git('commit', '-m', 'Publish current architecture');
   await git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  return { checkout, baseSha };
+  const publishedSha = (await git('rev-parse', 'HEAD')).stdout.trim();
+  return { checkout, baseSha, publishedSha };
 }
 
-async function seedTrace(databaseUrl: string, checkout: string, baseSha: string) {
+async function seedBrowserData(databaseUrl: string, checkout: string, baseSha: string, publishedSha: string) {
   const handle = createDb(databaseUrl);
   try {
     await handle.db.transaction(async (tx) => {
@@ -54,6 +57,26 @@ async function seedTrace(databaseUrl: string, checkout: string, baseSha: string)
       if (!review) throw new Error('Missing seeded browser review');
 
       await tx.update(schema.repos).set({ clonePath: checkout }).where(eq(schema.repos.id, repo.id));
+      const index = { lastIndexedSha: publishedSha, indexerVersion: INDEXER_VERSION, status: 'partial', filesIndexed: 3 } as const;
+      await tx.insert(schema.repoIndexState).values({ repoId: repo.id, ...index })
+        .onConflictDoUpdate({ target: schema.repoIndexState.repoId, set: index });
+      const architecture = { label: 'Architecture notes', path: 'docs/architecture.md' };
+      const guide = { label: 'Repository guide', path: 'README.md' };
+      const tour: OnboardingTour = {
+        version: 1, branch: 'main', revision: publishedSha, indexed_files: 3, partial: true,
+        sections: {
+          architecture: { overview: 'The Payments API delegates persistence to the service layer.', diagram: null },
+          critical_paths: [{ title: 'Persistence', description: 'Follow the service boundary.', files: [architecture] }],
+          setup: [{ command: 'pnpm dev --filter "payments api"', description: 'Run from the repository root.', source: guide }],
+          reading_path: [{ ...guide, description: 'Find the local start command.' }],
+          first_tasks: [{ title: 'Explain the service boundary', description: 'Add one example to the architecture notes.',
+            completion: 'The example identifies the persistence owner.', files: [architecture] }],
+        },
+        notices: {},
+      };
+      const saved = { json: tour, generatedAt: new Date('2026-12-07T12:00:00Z') };
+      await tx.insert(schema.onboarding).values({ repoId: repo.id, ...saved })
+        .onConflictDoUpdate({ target: schema.onboarding.repoId, set: saved });
       await tx.update(schema.pullRequests).set({ baseSha }).where(eq(schema.pullRequests.id, pull.id));
       const run = {
         workspaceId: repo.workspaceId,
@@ -105,5 +128,5 @@ const databaseUrl = process.env.DATABASE_URL;
 if (!root || !isAbsolute(root) || !databaseUrl) {
   throw new Error('Set the isolated browser database URL and an absolute temporary DEVDIGEST_CLONE_DIR');
 }
-const { checkout, baseSha } = await seedCheckout(root);
-await seedTrace(databaseUrl, checkout, baseSha);
+const { checkout, baseSha, publishedSha } = await seedCheckout(root);
+await seedBrowserData(databaseUrl, checkout, baseSha, publishedSha);

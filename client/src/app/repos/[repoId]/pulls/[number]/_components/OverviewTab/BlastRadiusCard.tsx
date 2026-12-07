@@ -4,7 +4,7 @@ import type { BlastRadiusResponse } from "@devdigest/shared";
 import { Button, Icon } from "@devdigest/ui";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
 import { useBlastRadius } from "../../../../../../../lib/hooks/blast-radius";
-import { useBlastResync } from "./useBlastResync";
+import { useRepoResync } from "@/lib/hooks/repo-resync";
 import { ImpactFacts } from "./BlastImpactFacts";
 import { BlastRadiusGraph } from "./BlastRadiusGraph";
 import styles from "./overview.module.css";
@@ -104,7 +104,7 @@ export function BlastRadiusCard({ prId, revision, repoId, repoFullName }: {
   const visibleImpacts = showWithoutCallers ? impacts : withCallers;
   const reason = data?.degraded ? data.reason ?? "no_data" : null;
   const canResync = reason === "index_partial" || reason === "index_failed" || reason === "no_data";
-  const { start, busy, phase } = useBlastResync(repoId, canResync, refetch);
+  const { start, busy, phase } = useRepoResync(repoId, canResync, refetch);
 
   return (
     <section className={styles.card} aria-labelledby={titleId}>
