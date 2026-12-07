@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { AttemptCosts } from '@devdigest/reviewer-core';
+import { AttemptCosts, structuredInputText } from '@devdigest/reviewer-core';
 import type {
   LLMProvider,
   ModelInfo,
@@ -19,8 +19,9 @@ class ReviewAnthropicClient extends Anthropic {
     options: Parameters<Anthropic['buildRequest']>[0] & { beforeAttempt?: (retryCount?: number) => void },
     props?: { retryCount?: number },
   ) {
+    const request = super.buildRequest(options, props);
     options.beforeAttempt?.(props?.retryCount);
-    return super.buildRequest(options, props);
+    return request;
   }
 }
 
@@ -40,6 +41,29 @@ function splitSystem(messages: ChatMessage[]): {
     .filter((m) => m.role !== 'system')
     .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
   return { system, rest };
+}
+
+function structuredInput<T>(req: StructuredRequest<T>) {
+  const { system, rest } = splitSystem(req.messages);
+  const toolName = req.schemaName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return {
+    system: system || undefined,
+    messages: rest,
+    tools: [{
+      name: toolName,
+      description: `Return the result as ${req.schemaName}.`,
+      input_schema: toJsonSchema(req.schema, req.schemaName).schema as Anthropic.Tool.InputSchema,
+    }],
+    tool_choice: { type: 'tool' as const, name: toolName },
+  };
+}
+
+function inputText(prompt: ReturnType<typeof structuredInput>): string {
+  const { system, messages, tools, tool_choice } = prompt;
+  return structuredInputText(
+    system ? [{ role: 'system', content: system }, ...messages] : messages,
+    { tools, tool_choice },
+  );
 }
 
 /**
@@ -65,6 +89,7 @@ export class AnthropicProvider implements LLMProvider {
         id: m.id,
         provider: 'anthropic' as const,
         label: m.display_name,
+        ...modelLimits(m),
       }));
     });
   }
@@ -98,36 +123,29 @@ export class AnthropicProvider implements LLMProvider {
   }
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
-    const jsonSchema = toJsonSchema(req.schema, req.schemaName);
-    const toolName = req.schemaName.replace(/[^a-zA-Z0-9_-]/g, '_');
     const maxRetries = req.maxRetries ?? 2;
-    const { system, rest } = splitSystem(req.messages);
-    const messages: Anthropic.MessageParam[] = [...rest];
+    const prompt = structuredInput(req);
     let tokensIn = 0;
     let tokensOut = 0;
     let lastRaw = '';
     const costs = new AttemptCosts(
       req.model, estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch, req.onAttemptUsage,
     );
-    const options = { timeout: req.timeoutMs ?? DEFAULT_TIMEOUT, beforeAttempt: costs.beforeAttempt };
+    const options = {
+      timeout: req.timeoutMs ?? DEFAULT_TIMEOUT,
+      beforeAttempt: (retryCount?: number) => costs.beforeAttempt(retryCount, () => {
+        req.checkInputBudget?.(inputText(prompt));
+      }),
+    };
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
       const res = await withRetry(() =>
         withTimeout(
           this.client.messages.create({
             model: req.model,
-            system: system || undefined,
-            messages,
+            ...prompt,
             max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
             temperature: req.temperature ?? 0,
-            tools: [
-              {
-                name: toolName,
-                description: `Return the result as ${req.schemaName}.`,
-                input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
-              },
-            ],
-            tool_choice: { type: 'tool', name: toolName },
           }, options),
           options.timeout,
         ).catch(costs.failed),
@@ -168,8 +186,8 @@ export class AnthropicProvider implements LLMProvider {
         };
       }
       costs.retry('structured_output');
-      messages.push({ role: 'assistant', content: res.content });
-      messages.push({
+      prompt.messages.push({ role: 'assistant', content: res.content });
+      prompt.messages.push({
         role: 'user',
         content: parsed.repromptMessage,
       });
@@ -178,9 +196,25 @@ export class AnthropicProvider implements LLMProvider {
     throw new ExternalServiceError('Anthropic structured output failed schema validation');
   }
 
+  checkStructuredInput<T>(req: StructuredRequest<T>): void {
+    req.checkInputBudget?.(inputText(structuredInput(req)));
+  }
+
   async embed(): Promise<number[][]> {
     throw new ExternalServiceError(
       'Anthropic does not provide embeddings; use the OpenAI Embedder.',
     );
   }
+}
+
+function modelLimits(model: object): Pick<ModelInfo, 'contextLength' | 'maxOutputTokens'> {
+  // The SDK predates these Models API fields. They may be absent on older deployments.
+  const { max_input_tokens: input, max_tokens: output } = model as {
+    max_input_tokens?: number;
+    max_tokens?: number;
+  };
+  return {
+    contextLength: typeof input === 'number' && Number.isInteger(input) && input > 0 ? input : null,
+    maxOutputTokens: typeof output === 'number' && Number.isInteger(output) && output > 0 ? output : null,
+  };
 }

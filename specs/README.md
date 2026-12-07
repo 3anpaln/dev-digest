@@ -16,6 +16,7 @@ Use the [specification workflow](../docs/spec-creator.md) to draft new specifica
 - [Latest review cost on PR cards](pr-card-run-cost.md)
 - [Finding icons and previews](pr-finding-previews.md)
 - [Agent skills](agent-skills.md)
+- [Project Context](project-context.md) · [Studio guide](../docs/project-context.md)
 - [Conventions Extractor](conventions-extractor.md)
 - [PR Intent Layer](intent-layer.md)
 - [Smart Diff](smart-diff.md)

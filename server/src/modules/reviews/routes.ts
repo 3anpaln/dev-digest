@@ -85,8 +85,9 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     '/runs/:id/events',
     { schema: { params: IdParams }, config: { rateLimit: false } },
     async (req, reply) => {
-    await getContext(container, req);
+    const { workspaceId, userId } = await getContext(container, req);
     const runId = req.params.id;
+    if (!await service.canReadRunEvents(workspaceId, userId, runId)) throw new NotFoundError('Run not found');
 
     reply.sse(
       (async function* () {
@@ -135,8 +136,8 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- All runs for a PR (any status; the run history, incl. failures) -----
   app.get('/pulls/:id/runs', { schema: { params: IdParams } }, async (req) => {
-    const { workspaceId } = await getContext(container, req);
-    return service.listRuns(workspaceId, req.params.id);
+    const { workspaceId, userId } = await getContext(container, req);
+    return service.listRuns(workspaceId, userId, req.params.id);
   });
 
   // ---- Delete one run from the history (+ its trace) ----------------------
@@ -157,8 +158,8 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Run trace (single document; A5 enriches with multi-agent/stats) ----
   app.get('/runs/:id/trace', { schema: { params: IdParams } }, async (req) => {
-    const { workspaceId } = await getContext(container, req);
-    const trace = await service.getRunTrace(workspaceId, req.params.id);
+    const { workspaceId, userId } = await getContext(container, req);
+    const trace = await service.getRunTrace(workspaceId, userId, req.params.id);
     if (!trace) throw new NotFoundError('Run trace not found');
     return trace;
   });

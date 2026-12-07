@@ -14,9 +14,11 @@
 // Prompt assembly + prompt-injection hardening.
 export {
   assemblePrompt,
+  serializeProjectContext,
   wrapUntrusted,
   type PromptParts,
   type AssembledPrompt,
+  type ProjectContextDocument,
 } from './prompt.js';
 
 // Citation grounding — the mandatory mechanical gate for diff findings.
@@ -27,6 +29,7 @@ export {
   toJsonSchema,
   extractJson,
   parseWithRepair,
+  structuredInputText,
   type JsonSchema,
   type ParseResult,
 } from './llm/structured.js';
@@ -39,6 +42,7 @@ export {
   reviewPullRequest,
   DEFAULT_MAP_THRESHOLD_LINES,
   DEFAULT_REVIEW_MAX_RETRIES,
+  PROJECT_CONTEXT_OUTPUT_TOKENS,
   type ReviewInput,
   type ReviewOutcome,
   type ReviewEvent,
@@ -56,5 +60,11 @@ export {
 
 // The single OpenAI-compatible structured provider (OpenRouter), shared by the
 // CI runner and the server's openrouter path. Owns session grouping + guards.
-export { OpenRouterProvider, ReviewOpenAIClient, type OpenRouterProviderOptions } from './llm/openrouter.js';
+export {
+  checkJsonSchemaInput,
+  jsonSchemaInput,
+  OpenRouterProvider,
+  ReviewOpenAIClient,
+  type OpenRouterProviderOptions,
+} from './llm/openrouter.js';
 export { AttemptCosts } from './llm/attempt-costs.js';

@@ -21,9 +21,10 @@ Run this workflow in the main conversation. Read the repository's `AGENTS.md` an
 
 ## 3. Review, revise, and review again
 
-- Run an [Architecture Review](../../../docs/development-agents.md#architecture-reviewer) on the integrated candidate against its stated base. Give the reviewer the plan, candidate diff, affected boundaries, and actual check evidence. In single-agent mode, do a distinct static review pass using the same criteria. Also [route security review](../../../docs/development-agents.md#security-reviewer) when the repository's triggers apply.
+- Run an [Architecture Review](../../../docs/development-agents.md#architecture-reviewer) on the integrated candidate against its stated base. Give the reviewer the plan, candidate diff, affected boundaries, and actual check evidence. In single-agent mode, do a distinct static review pass using the same criteria.
+- Run the dedicated [Security Reviewer](../../../docs/development-agents.md#security-reviewer) only at the user's explicit request. Implementers run the focused security checks applicable to their changes.
 - Track each architecture finding with an ID, cited rule and affected files, required action, and disposition. Apply in-scope fixes to the candidate. If a fix changes approved behavior, scope, contract, or architectural ownership, report the finding and ask for an approved plan revision or explicit deviation before making the affected change.
-- After fixes, rerun affected checks and repeat Architecture Review on the revised diff. Give the reviewer the prior findings, fix evidence, and revised candidate so they can confirm each resolution and identify regressions. Revisit any other specialist review affected by the changes.
+- After fixes, rerun affected checks and repeat Architecture Review on the revised diff. Give the reviewer the prior findings, fix evidence, and revised candidate so they can confirm each resolution and identify regressions. Revisit any other specialist review affected by the changes. Reinvoke the Security Reviewer only when the user's request covers a follow-up.
 - Repeat until the current review confirms each blocker is resolved or the user has approved its deferral. Record a disposition and rationale for every finding, including recommendations left open. If progress depends on a decision, missing prerequisite, or repeated finding with no viable fix, report the unresolved finding and the decision or evidence needed to resume.
 
 ## 4. Verify and report

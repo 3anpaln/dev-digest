@@ -2,6 +2,15 @@ import 'dotenv/config';
 import { z } from 'zod';
 import { homedir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
+import { validRootPattern, type DocumentRoot } from '../modules/project-context/policy.js';
+
+const ProjectContextRoots = z.record(
+  z.string().regex(/^(?:\*|[a-z0-9_.-]+\/[a-z0-9_.-]+)$/i),
+  z.array(z.object({
+    pattern: z.string().min(1).max(512).refine(validRootPattern, 'Use directory segments and a /*.md suffix.'),
+    type: z.string().trim().min(1).max(64),
+  })).max(32),
+);
 
 /**
  * Central, zod-validated environment config. Loaded once at startup.
@@ -36,6 +45,7 @@ const EnvSchema = z.object({
   API_ALLOWED_HOSTS: z.string().optional(),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
+  PROJECT_CONTEXT_ROOTS: z.string().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
@@ -75,6 +85,7 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  projectContextRoots?: Record<string, DocumentRoot[]>;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -104,5 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    projectContextRoots: parsed.PROJECT_CONTEXT_ROOTS
+      ? ProjectContextRoots.parse(JSON.parse(parsed.PROJECT_CONTEXT_ROOTS)) : undefined,
   };
 }

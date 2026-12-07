@@ -11,6 +11,8 @@ import type {
   GitCommit,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './diff-parser.js';
+import type { DocumentRead } from '../../modules/project-context/ports.js';
+import { validDocumentPath, validRevision } from '../../modules/project-context/policy.js';
 
 /**
  * Depth fetched by `sync()`. Deeper than the shallow clone (CLONE_DEPTH=1) so the
@@ -260,6 +262,29 @@ export class SimpleGitClient implements GitClient {
     const blob = /^100(?:644|755) blob ([a-f0-9]+) +([0-9]+)\t/.exec(entry);
     if (!blob || Number(blob[2]) > maxBytes) return null;
     return git.raw(['cat-file', 'blob', blob[1]!]);
+  }
+
+  async readProjectDocumentAt(repo: RepoRef, commit: string, path: string, maxBytes: number): Promise<DocumentRead> {
+    if (!validRevision(commit) || !validDocumentPath(path)) throw new Error('Invalid document lookup');
+    const git = this.git(repo);
+    const entry = await git.raw(['--literal-pathspecs', 'ls-tree', '-z', '-l', `${commit}^{commit}`, '--', path]);
+    if (!entry) return { status: 'missing' };
+    const blob = /^100(?:644|755) blob ([a-f0-9]+) +([0-9]+)\t/.exec(entry);
+    if (!blob) return { status: 'non_file' };
+    const bytes = Number(blob[2]);
+    if (bytes > maxBytes) return { status: 'too_large', bytes };
+
+    const chunks: Buffer[] = [];
+    try {
+      await git.outputHandler((_command, stdout) => {
+        stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+      }).raw(['cat-file', 'blob', blob[1]!]);
+      if (chunks.reduce((total, chunk) => total + chunk.length, 0) !== bytes) return { status: 'unreadable' };
+      const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks, bytes));
+      return content.includes('\0') ? { status: 'unreadable' } : { status: 'found', content };
+    } catch {
+      return { status: 'unreadable' };
+    }
   }
 
   async diff(repo: RepoRef, base: string, head: string): Promise<UnifiedDiff> {

@@ -9,11 +9,16 @@ import { SKILL_TYPES, SkillTypeBadge } from "../../../../../../components/SkillT
 import { useAgentSkills, useSaveAgentSkills, useSkills } from "../../../../../../lib/hooks/skills";
 import styles from "./SkillsTab.module.css";
 
-export function SkillsTab({ agentId }: { agentId: string }) {
+export function SkillsTab({ agentId, controlledDraft }: {
+  agentId: string;
+  controlledDraft?: { skillIds: string[] | null; onChange: (skillIds: string[] | null) => void };
+}) {
   const library = useSkills();
   const assignments = useAgentSkills(agentId);
   const save = useSaveAgentSkills(agentId);
-  const [draft, setDraft] = useState<string[] | null>(null);
+  const [localDraft, setLocalDraft] = useState<string[] | null>(null);
+  const draft = controlledDraft ? controlledDraft.skillIds : localDraft;
+  const setDraft = controlledDraft?.onChange ?? setLocalDraft;
   const [filter, setFilter] = useState("");
   const drag = useRef<{ id: string; pointerId: number } | null>(null);
   const [dropMarker, setDropMarker] = useState<{ position: number; side: "before" | "after" } | null>(null);

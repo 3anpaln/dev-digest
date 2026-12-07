@@ -32,6 +32,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       },
     });
   } catch (e) {
+    if (init?.signal?.aborted) throw e;
     // network failure / API down → full-screen error candidate
     throw new ApiError(
       `Cannot reach the DevDigest engine at ${API_BASE}. Is the API running?`,

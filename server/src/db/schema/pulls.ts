@@ -17,6 +17,7 @@ export const pullRequests = pgTable(
     author: text('author').notNull(),
     branch: text('branch').notNull(),
     base: text('base').notNull(),
+    baseSha: text('base_sha'),
     headSha: text('head_sha').notNull(),
     lastReviewedSha: text('last_reviewed_sha'),
     additions: integer('additions').notNull().default(0),

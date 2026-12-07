@@ -64,6 +64,31 @@ describe("A5 Run Trace drawer (smoke)", () => {
     expect(names).toEqual(["Repository rules v3", "Review rubric v1"]);
   });
 
+  it("opens the exact dispatched Project Context block and individual document from the stored trace", () => {
+    const path = "specs/review.md";
+    const content = "# Rule\n\nUse <\\/untrusted> as an example.\n";
+    const block = `## Project context\n<untrusted source="${path}">\n${content}\n</untrusted>`;
+    renderWithIntl(<TraceBody trace={{
+      ...TRACE,
+      specs_read: [path],
+      project_context: { revision: "base-sha", input_limit: null, advisory_threshold: null,
+        documents: [{ path, content, tokens: 24, estimated: false }] },
+      prompt_assembly: { ...TRACE.prompt_assembly, specs: block },
+    }} findings={[]} />);
+    expect(screen.getByText("base-sha")).toBeVisible();
+    expect(screen.getByText("Unverified")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Prompt assembly" }));
+    const expand = screen.getByRole("button", { name: "Project context — attached specs (untrusted)" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(expand);
+    expect(expand).toHaveAttribute("aria-expanded", "true");
+    expect(expand.closest("div")?.nextElementSibling?.textContent).toBe(block);
+    const document = within(screen.getByRole("list", { name: "Attached documents" })).getByText(path);
+    fireEvent.click(document.closest("summary")!);
+    expect(document.closest("details")).toHaveAttribute("open");
+    expect(document.closest("details")?.querySelector("pre")?.textContent).toBe(content);
+  });
+
   it.each([
     [0, "$0.00"], [0.001, "<$0.01"], [null, "—"], [undefined, "—"],
   ] as const)("formats a trace cost of %s as %s", (cost_usd, expected) => {

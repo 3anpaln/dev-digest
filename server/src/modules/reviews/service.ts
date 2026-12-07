@@ -71,8 +71,8 @@ export class ReviewService {
   }
 
   /** All runs for a PR (any status), newest first — the run history (incl. failures). */
-  async listRuns(workspaceId: string, prId: string) {
-    return this.repo.listRunsForPull(workspaceId, prId);
+  async listRuns(workspaceId: string, userId: string, prId: string) {
+    return this.repo.listRunsForPull(workspaceId, userId, prId);
   }
 
   /** Delete one run from the history (+ its trace). */
@@ -127,6 +127,8 @@ export class ReviewService {
       });
       const effective = linked?.filter(({ skill }) => skill.enabled) ?? [];
       const skills = effective.map(({ skill: { id, name, version } }) => ({ id, name, version }));
+      const attachments = await this.container.projectContext.captureSelection(workspaceId, repo.id, agent.id, skills)
+        .catch(() => undefined);
       const runId = await this.repo.createAgentRun({
         workspaceId,
         agentId: agent.id,
@@ -144,6 +146,7 @@ export class ReviewService {
           ? skill.body
           : wrapUntrusted('legacy-skill', skill.body)),
         skillConfigurationFailed: linked === undefined,
+        attachments,
       });
     }
 
@@ -192,10 +195,14 @@ export class ReviewService {
     );
   }
 
-  async getRunTrace(workspaceId: string, runId: string): Promise<RunTrace | undefined> {
-    const trace = await this.repo.getRunTrace(workspaceId, runId);
+  async getRunTrace(workspaceId: string, userId: string, runId: string): Promise<RunTrace | undefined> {
+    const trace = await this.repo.getRunTrace(workspaceId, userId, runId);
     if (!trace) return undefined;
     return { ...trace, stats: { ...trace.stats, cost_usd: loggedCost(trace.log, runId) } };
+  }
+
+  canReadRunEvents(workspaceId: string, userId: string, runId: string): Promise<boolean> {
+    return this.repo.canReadRunEvents(workspaceId, userId, runId);
   }
 
   getRunFindings(workspaceId: string, runId: string, query: RunFindingQuery) {

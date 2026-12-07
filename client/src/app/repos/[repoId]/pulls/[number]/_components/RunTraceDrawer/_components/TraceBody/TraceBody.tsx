@@ -21,6 +21,8 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
   const t = useTranslations("runs");
   const format = useFormatter();
   const stats = trace.stats;
+  const projectContext = trace.project_context;
+  const errors = trace.log.filter((line) => line.kind === "error");
   const cost = stats.cost_usd;
   let costLabel = "—";
   if (cost != null) {
@@ -50,16 +52,26 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
               {trace.specs_read.length === 0 ? (
                 <span style={s.specsNone}>{t("trace.config.none")}</span>
               ) : (
-                trace.specs_read.map((sp, i) => (
-                  <span key={i} className="mono" style={s.spec}>
-                    {sp}
-                  </span>
-                ))
+                trace.specs_read.map((path, index) => {
+                  const document = projectContext?.documents[index];
+                  const tokens = document?.path === path
+                    ? t(document.estimated ? "trace.context.estimatedTokens" : "trace.context.tokens", { count: document.tokens })
+                    : t("trace.context.unavailable");
+                  return <span key={`${index}:${path}`} className="mono" style={s.spec}>{path} · {tokens}</span>;
+                })
               )}
             </div>
           </Row>
+          {projectContext && <Row label={t("trace.context.revision")}><code>{projectContext.revision}</code></Row>}
+          {projectContext?.input_limit === null && <Row label={t("trace.context.budget")}><span>{t("trace.context.unverified")}</span></Row>}
         </div>
       </TraceSection>
+
+      {errors.length > 0 && (
+        <TraceSection icon="AlertOctagon" title={t("trace.errors")}>
+          <ul>{errors.map((line, index) => <li key={`${line.t}:${index}`}>{line.msg}</li>)}</ul>
+        </TraceSection>
+      )}
 
       <TraceSection
         icon="Gauge"
@@ -103,7 +115,22 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
         {trace.prompt_assembly.repo_map != null && (
           <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
         )}
-        {trace.prompt_assembly.specs != null && (
+        {projectContext && trace.prompt_assembly.specs != null ? (
+          <PromptBlock label={t("trace.prompt.projectContext")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs}>
+            <ol aria-label={t("trace.context.documents")} style={{ margin: 0, padding: "8px 14px", listStyle: "none" }}>
+              {projectContext.documents.map(({ path, tokens, estimated, content }) => (
+                <li key={path}>
+                  <details>
+                    <summary style={{ cursor: "pointer", paddingBlock: 4, overflowWrap: "anywhere" }}>
+                      <span className="mono">{path}</span>{" · "}{t(estimated ? "trace.context.estimatedTokens" : "trace.context.tokens", { count: tokens })}
+                    </summary>
+                    <pre className="mono" style={s.promptPre}>{content}</pre>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          </PromptBlock>
+        ) : trace.prompt_assembly.specs != null && (
           <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} />
         )}
         {trace.prompt_assembly.callers != null && (

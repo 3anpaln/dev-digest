@@ -24,6 +24,9 @@ export const ModelInfo = z.object({
     .nullish(),
   /** Max context window in tokens (when the provider exposes it). */
   contextLength: z.number().int().nullish(),
+  /** Separate provider input/output caps, when available. */
+  inputLimit: z.number().int().positive().nullish(),
+  maxOutputTokens: z.number().int().positive().nullish(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 
@@ -67,6 +70,8 @@ export interface ModelAttemptUsage {
 export interface StructuredRequest<T> {
   /** Throws when a new provider attempt should be skipped. */
   checkCancelled?: () => void;
+  /** Check the locally serialized input before sending it to a provider. */
+  checkInputBudget?: (input: string) => void;
   /** Called immediately before a provider attempt is dispatched. */
   onAttemptDispatch?: () => void;
   /** Normalized USD for each dispatched model attempt, including retries. */
@@ -97,6 +102,8 @@ export interface LLMProvider {
   readonly id: 'openai' | 'anthropic';
   listModels(): Promise<ModelInfo[]>;
   complete(req: CompletionRequest): Promise<CompletionResult>;
+  /** Validate planned input with the same message and schema shape used at dispatch. */
+  checkStructuredInput?<T>(req: StructuredRequest<T>): void;
   completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>>;
   embed(texts: string[]): Promise<number[][]>;
 }

@@ -27,18 +27,25 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config)"]
+  CONTEXT["/repos/:repoId/context<br/>Project Context"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context)"]
+  SKILLS["/skills<br/>shared skill library"]
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   AGENTS -->|"/agents · /agents/:id"| API
+  CONTEXT -->|"/repos/:id/context · /document · /drafts"| API
+  AGENT -->|"/repos/:id/context/attachments/agent/:agentId · /estimate"| API
+  SKILLS -->|"/skills · /repos/:id/context/attachments/skill/:skillId"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
 `_components/<Name>/` folders, each with its own `*.test.tsx`.
+
+Workspace → Project Context shows Markdown at the synced default branch revision. Save or download private Markdown drafts for manual publication. Agent and skill editors use the active project's catalog for attachments and token estimates. A review reads the saved attachments at its PR base revision, and its trace retains the exact dispatched text.
 
 ## Testing
 

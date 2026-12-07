@@ -1,4 +1,6 @@
-import { AttemptCosts, ReviewOpenAIClient } from '@devdigest/reviewer-core';
+import {
+  AttemptCosts, checkJsonSchemaInput, jsonSchemaInput, ReviewOpenAIClient, structuredInputText,
+} from '@devdigest/reviewer-core';
 import type {
   LLMProvider,
   ModelInfo,
@@ -8,12 +10,32 @@ import type {
   StructuredResult,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
-import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
+import { parseWithRepair } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
 import { ExternalServiceError, ResponseTokenLimitError } from '../../platform/errors.js';
 
 const DEFAULT_TIMEOUT = 60_000;
 const EMBED_MODEL = 'text-embedding-3-small';
+
+// /models lists IDs without context limits. See the per-model OpenAI API references.
+const MODEL_LIMITS = new Map<string, Pick<ModelInfo, 'contextLength' | 'maxOutputTokens'>>([
+  ['gpt-4o', { contextLength: 128_000, maxOutputTokens: 16_384 }],
+  ['gpt-4o-mini', { contextLength: 128_000, maxOutputTokens: 16_384 }],
+  ['gpt-4.1', { contextLength: 1_047_576, maxOutputTokens: 32_768 }],
+  ['gpt-4.1-mini', { contextLength: 1_047_576, maxOutputTokens: 32_768 }],
+  ['gpt-5', { contextLength: 400_000, maxOutputTokens: 128_000 }],
+  ['gpt-5.1', { contextLength: 400_000, maxOutputTokens: 128_000 }],
+  ['gpt-5.4', { contextLength: 1_050_000, maxOutputTokens: 128_000 }],
+  ['gpt-5.4-mini', { contextLength: 400_000, maxOutputTokens: 128_000 }],
+  ['gpt-5.4-nano', { contextLength: 400_000, maxOutputTokens: 128_000 }],
+  ['gpt-5.5', { contextLength: 1_050_000, maxOutputTokens: 128_000 }],
+]);
+
+export function openAIModelLimits(model: string) {
+  // The earliest GPT-4o snapshot has a smaller output limit.
+  if (model === 'gpt-4o-2024-05-13') return { contextLength: 128_000, maxOutputTokens: 4_096 };
+  return MODEL_LIMITS.get(model.replace(/-\d{4}-\d{2}-\d{2}$/, ''));
+}
 
 /**
  * GPT-5 and the o-series reasoning models reject a custom `temperature` (only
@@ -57,7 +79,7 @@ export class OpenAIProvider implements LLMProvider {
       const res = await this.client.models.list();
       return res.data
         .filter((m) => m.id.startsWith('gpt') || m.id.includes('o1') || m.id.includes('o3'))
-        .map((m) => ({ id: m.id, provider: 'openai' as const, created: m.created }));
+        .map((m) => ({ id: m.id, provider: 'openai' as const, created: m.created, ...openAIModelLimits(m.id) }));
     });
   }
 
@@ -86,28 +108,29 @@ export class OpenAIProvider implements LLMProvider {
   }
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
-    const jsonSchema = toJsonSchema(req.schema, req.schemaName);
     const maxRetries = req.maxRetries ?? 2;
     const messages = [...req.messages];
+    const prompt = jsonSchemaInput(req, messages);
     let tokensIn = 0;
     let tokensOut = 0;
     let lastRaw = '';
     const costs = new AttemptCosts(
       req.model, estimateCost, req.onAttemptCost, req.checkCancelled, req.onAttemptDispatch, req.onAttemptUsage,
     );
-    const options = { timeout: req.timeoutMs ?? DEFAULT_TIMEOUT, beforeAttempt: costs.beforeAttempt };
+    const options = {
+      timeout: req.timeoutMs ?? DEFAULT_TIMEOUT,
+      beforeAttempt: (retryCount?: number) => costs.beforeAttempt(retryCount, () => {
+        req.checkInputBudget?.(structuredInputText(prompt.messages, prompt.response_format));
+      }),
+    };
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
       const res = await withRetry(() =>
         withTimeout(
           this.client.chat.completions.create({
             model: req.model,
-            messages,
+            ...prompt,
             ...tuningParams(req.model, req.temperature, req.maxTokens),
-            response_format: {
-              type: 'json_schema',
-              json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
-            },
           }, options),
           options.timeout,
         ).catch(costs.failed),
@@ -144,6 +167,8 @@ export class OpenAIProvider implements LLMProvider {
 
     throw new ExternalServiceError('OpenAI structured output failed schema validation');
   }
+
+  checkStructuredInput = checkJsonSchemaInput;
 
   async embed(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];

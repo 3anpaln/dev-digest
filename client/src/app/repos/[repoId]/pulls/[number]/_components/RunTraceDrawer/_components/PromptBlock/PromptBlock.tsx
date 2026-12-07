@@ -20,7 +20,7 @@ const miniBtnStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
-export function PromptBlock({ label, text, color }: { label: string; text: string; color: string }) {
+export function PromptBlock({ label, text, color, children }: { label: string; text: string; color: string; children?: React.ReactNode }) {
   const t = useTranslations("runs");
   const [open, setOpen] = React.useState(false);
   const [full, setFull] = React.useState(false);
@@ -32,10 +32,14 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
   };
   return (
     <div style={s.promptRow}>
-      <div onClick={() => setOpen((o) => !o)} style={s.promptHead}>
-        <span style={s.promptDot(color)} />
-        <span style={s.promptLabel}>{label}</span>
-        <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={s.promptHead}>
+        <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+          style={{ display: "flex", alignItems: "center", flex: 1, gap: 10, textAlign: "start" }}>
+          <span style={s.promptDot(color)} />
+          <span style={s.promptLabel}>{label}</span>
+          <span aria-hidden="true" style={s.promptToggle}>{open ? t("trace.collapse") : t("trace.expand")}</span>
+        </button>
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button
             type="button"
             title={t("trace.prompt.copy")}
@@ -60,16 +64,12 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
           >
             <Icon.ExternalLink size={12} />
           </button>
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-            {open ? t("trace.collapse") : t("trace.expand")}
-          </span>
         </span>
       </div>
-      {open && (
-        <pre className="mono" style={s.promptPre}>
-          {text || "—"}
-        </pre>
-      )}
+      {open && <>
+        <pre className="mono" style={s.promptPre}>{text || "—"}</pre>
+        {children}
+      </>}
       {full && (
         <Modal
           width={1200}

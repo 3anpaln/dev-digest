@@ -16,11 +16,12 @@ export class AttemptCosts {
     private readonly onAttemptUsage?: (usage: ModelAttemptUsage) => void,
   ) {}
 
-  beforeAttempt = (retryCount = 0): void => {
+  beforeAttempt = (retryCount = 0, checkInput?: () => void): void => {
     // A transport retry follows an already dispatched attempt of unknown cost.
     if (retryCount > 0) this.record(null, 'transport_error');
     this.blockedBeforeDispatch = true;
     this.checkCancelled?.();
+    checkInput?.();
     this.onDispatch?.();
     this.blockedBeforeDispatch = false;
     this.activeRetry = retryCount > 0 ? 'transport' : this.nextRetry;

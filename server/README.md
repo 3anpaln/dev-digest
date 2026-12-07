@@ -65,6 +65,7 @@ Each module owns its routes (`modules/<name>/routes.ts`). Grouped by domain:
 flowchart TB
   subgraph Repos_PRs["Repos & PRs"]
     repos["repos<br/>/repos"]
+    projectContext["project-context<br/>/repos/:id/context"]
     pulls["pulls<br/>/pulls/:id · /pulls/:id/comments · /pulls/:id/smart-diff<br/>/repos/:id/pulls/by-number/:number"]
     polling["polling<br/>/repos/:id/poll"]
   end
@@ -88,6 +89,8 @@ flowchart TB
 Smart Diff groups files from the saved PR snapshot and returns finding locations for the same workspace. [Smart Diff spec](../specs/smart-diff.md)
 
 Blast radius groups indexed callers, HTTP endpoints, and scheduled jobs by changed symbol. Studio and the MCP tool use the same workspace-scoped route and index status. [Blast radius spec](../specs/blast-radius.md)
+
+Project Context exposes the synced Markdown catalog, draft and attachment persistence, and token estimates under the active repository. [Project Context guide](../docs/project-context.md)
 
 ## Environment
 

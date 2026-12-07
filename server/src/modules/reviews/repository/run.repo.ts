@@ -42,14 +42,18 @@ export async function activeRunsForPull(
 export async function listRunsForPull(
   db: Db,
   workspaceId: string,
+  userId: string,
   prId: string,
 ): Promise<RunSummary[]> {
   const rows = await db
     .select({ run: t.agentRuns, agentName: t.agents.name, log: sql`${t.runTraces.trace} -> ${'log'}::text` })
     .from(t.agentRuns)
+    .innerJoin(t.workspaceMembers, memberForRun(userId))
+    .innerJoin(t.pullRequests, eq(t.pullRequests.id, t.agentRuns.prId))
+    .innerJoin(t.repos, eq(t.repos.id, t.pullRequests.repoId))
     .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
     .leftJoin(t.runTraces, eq(t.runTraces.runId, t.agentRuns.id))
-    .where(and(eq(t.agentRuns.workspaceId, workspaceId), eq(t.agentRuns.prId, prId)))
+    .where(and(eq(t.agentRuns.prId, prId), runWorkspaceScope(workspaceId)))
     .orderBy(desc(t.agentRuns.ranAt));
   return rows.map(({ run, agentName, log }) => ({
     run_id: run.id,
@@ -185,13 +189,18 @@ export async function saveRunTrace(
   db: Db, runId: string, trace: RunTrace & { usage_summary?: ReviewUsage }, firstDispatchAt?: string,
 ): Promise<void> {
   const doc = firstDispatchAt ? { ...trace, first_dispatch_at: firstDispatchAt } : trace;
-  await db
-    .insert(t.runTraces)
-    .values({ runId, trace: doc })
-    .onConflictDoUpdate({
-      target: t.runTraces.runId,
-      set: { trace: sql`(${t.runTraces.trace} - 'pending') || excluded.trace` },
-    });
+  try {
+    await db
+      .insert(t.runTraces)
+      .values({ runId, trace: doc })
+      .onConflictDoUpdate({
+        target: t.runTraces.runId,
+        set: { trace: sql`(${t.runTraces.trace} - 'pending') || excluded.trace` },
+      });
+  } catch {
+    // Drizzle includes bound parameters in query errors. The trace can contain repository text.
+    throw new Error('Could not persist the run trace.');
+  }
 }
 
 export async function recordSkillDispatch(db: Db, runId: string, at: string): Promise<void> {
@@ -200,17 +209,39 @@ export async function recordSkillDispatch(db: Db, runId: string, at: string): Pr
     .where(eq(t.runTraces.runId, runId));
 }
 
+function runWorkspaceScope(workspaceId: string) {
+  return and(
+    eq(t.agentRuns.workspaceId, workspaceId),
+    or(isNull(t.agentRuns.prId), and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.repos.workspaceId, workspaceId))),
+  );
+}
+
+function memberForRun(userId: string) {
+  return and(eq(t.workspaceMembers.workspaceId, t.agentRuns.workspaceId), eq(t.workspaceMembers.userId, userId));
+}
+
+export async function canReadRunEvents(db: Db, workspaceId: string, userId: string, runId: string): Promise<boolean> {
+  const [run] = await db.select({ id: t.agentRuns.id })
+    .from(t.agentRuns)
+    .innerJoin(t.workspaceMembers, memberForRun(userId))
+    .leftJoin(t.pullRequests, eq(t.pullRequests.id, t.agentRuns.prId))
+    .leftJoin(t.repos, eq(t.repos.id, t.pullRequests.repoId))
+    .where(and(eq(t.agentRuns.id, runId), runWorkspaceScope(workspaceId)));
+  return !!run;
+}
+
 /** A trace inherits its workspace from its required run, even after its PR is deleted. */
-export async function getRunTrace(db: Db, workspaceId: string, runId: string): Promise<RunTrace | undefined> {
+export async function getRunTrace(db: Db, workspaceId: string, userId: string, runId: string): Promise<RunTrace | undefined> {
   const [row] = await db.select({ trace: sql`${t.runTraces.trace} - 'skill_snapshot' - 'first_dispatch_at' - 'usage_summary'` })
     .from(t.runTraces)
     .innerJoin(t.agentRuns, eq(t.agentRuns.id, t.runTraces.runId))
+    .innerJoin(t.workspaceMembers, memberForRun(userId))
     .leftJoin(t.pullRequests, eq(t.pullRequests.id, t.agentRuns.prId))
+    .leftJoin(t.repos, eq(t.repos.id, t.pullRequests.repoId))
     .where(and(
       eq(t.runTraces.runId, runId),
-      eq(t.agentRuns.workspaceId, workspaceId),
+      runWorkspaceScope(workspaceId),
       sql`not (${t.runTraces.trace} ? 'pending')`,
-      or(isNull(t.agentRuns.prId), eq(t.pullRequests.workspaceId, workspaceId)),
     ));
   return row ? (row.trace as RunTrace) : undefined;
 }

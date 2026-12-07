@@ -11,14 +11,18 @@ import { CI_FAIL_ON_VALUES, OUTPUT_SCHEMA_VALUE, PROVIDER_OPTIONS, STRATEGY_VALU
 import { s } from "./styles";
 
 /** Config tab — name/description/provider/model/system-prompt + enabled toggle. */
-export function ConfigTab({ agent }: { agent: Agent }) {
+export function ConfigTab({ agent, provider, model, onModelChange, onModelSaved }: {
+  agent: Agent;
+  provider: Provider;
+  model: string;
+  onModelChange: (next: { provider: Provider; model: string }) => void;
+  onModelSaved: (saved: Pick<Agent, "provider" | "model">) => void;
+}) {
   const t = useTranslations("agents");
   const toast = useToast();
   const update = useUpdateAgent();
   const [name, setName] = React.useState(agent.name);
   const [description, setDescription] = React.useState(agent.description);
-  const [provider, setProvider] = React.useState<Provider>(agent.provider);
-  const [model, setModel] = React.useState(agent.model);
   const [systemPrompt, setSystemPrompt] = React.useState(agent.system_prompt);
   const [strategy, setStrategy] = React.useState<ReviewStrategy>(agent.strategy);
   const [ciFailOn, setCiFailOn] = React.useState<CiFailOn>(agent.ci_fail_on);
@@ -29,8 +33,6 @@ export function ConfigTab({ agent }: { agent: Agent }) {
   React.useEffect(() => {
     setName(agent.name);
     setDescription(agent.description);
-    setProvider(agent.provider);
-    setModel(agent.model);
     setSystemPrompt(agent.system_prompt);
     setStrategy(agent.strategy);
     setCiFailOn(agent.ci_fail_on);
@@ -71,7 +73,10 @@ export function ConfigTab({ agent }: { agent: Agent }) {
       {
         // Failures are surfaced by the global mutation error toast; confirm the
         // save with a success toast (not just the inline "Saved (vN)" note).
-        onSuccess: (data) => toast.success(t("config.savedToast", { version: data.version })),
+        onSuccess: (data) => {
+          onModelSaved(data);
+          toast.success(t("config.savedToast", { version: data.version }));
+        },
       },
     );
 
@@ -94,7 +99,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
         <SearchableSelect
           label={t("config.provider")}
           value={provider}
-          onChange={(v) => setProvider(v as Provider)}
+          onChange={(v) => onModelChange({ provider: v as Provider, model })}
           options={[...PROVIDER_OPTIONS]}
         />
       </FormField>
@@ -105,7 +110,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
         <SearchableSelect
           label={t("config.model")}
           value={model}
-          onChange={setModel}
+          onChange={(value) => onModelChange({ provider, model: value })}
           options={modelOptions}
           placeholder={t("config.modelSearch")}
         />

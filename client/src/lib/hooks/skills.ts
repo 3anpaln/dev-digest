@@ -3,6 +3,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Agent, AgentSkillLink, EditableSkill, SkillImportDraft, SkillImportPreview, SkillLibraryItem, SkillStats, SkillVersion } from "@devdigest/shared";
 import { api, ApiError } from "../api";
+import { invalidateProjectContextEstimates } from "./project-context";
 
 export type SkillFields = Pick<EditableSkill, "name" | "description" | "type" | "body" | "enabled">;
 export const skillLibraryKey = ["skills"] as const;
@@ -68,6 +69,7 @@ export function useSaveSkill() {
         { ...skill, assigned_agents_count: list.find((item) => item.id === skill.id)?.assigned_agents_count ?? (current ? null : 0) },
       ].sort((left, right) => left.name.localeCompare(right.name)));
       void cache.invalidateQueries({ queryKey: ["skill-versions", skill.id] });
+      if (current?.enabled !== skill.enabled) void invalidateProjectContextEstimates(cache);
     },
   });
 }
@@ -85,6 +87,7 @@ export function useConfirmSkillImport() {
         ...list.filter((item) => item.id !== skill.id), { ...skill, assigned_agents_count: 0 },
       ].sort((left, right) => left.name.localeCompare(right.name)));
       void cache.invalidateQueries({ queryKey: skillLibraryKey });
+      void invalidateProjectContextEstimates(cache);
     },
   });
 }
@@ -157,6 +160,7 @@ export function useSaveAgentSkills(agentId: string) {
     onSuccess: (links) => {
       cache.setQueryData(agentSkillsQuery(agentId).queryKey, links);
       void cache.invalidateQueries({ queryKey: ["agent", agentId] });
+      void invalidateProjectContextEstimates(cache);
       void cache.invalidateQueries({ queryKey: ["skill-stats"] });
       void cache.invalidateQueries({ queryKey: skillLibraryKey });
     },

@@ -20,6 +20,7 @@ export const repos = pgTable(
   },
   (t) => ({
     uq: uniqueIndex('repos_ws_fullname_uq').on(t.workspaceId, t.fullName),
+    contextScope: uniqueIndex('repos_ws_id_uq').on(t.workspaceId, t.id),
     wsIdx: index('repos_ws_idx').on(t.workspaceId),
   }),
 );

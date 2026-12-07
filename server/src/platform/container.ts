@@ -16,7 +16,7 @@ import { LocalNoAuthProvider } from '../adapters/auth/local.js';
 import { OctokitGitHubClient } from '../adapters/github/octokit.js';
 import { SimpleGitClient } from '../adapters/git/simple-git.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
-import { OpenAIProvider } from '../adapters/llm/openai.js';
+import { OpenAIProvider, openAIModelLimits } from '../adapters/llm/openai.js';
 import { AnthropicProvider } from '../adapters/llm/anthropic.js';
 import { OpenAIEmbedder } from '../adapters/embedder/openai.js';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
@@ -30,6 +30,13 @@ import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
+import { ProjectContextService } from '../modules/project-context/service.js';
+import { ProjectContextPersistence } from '../modules/project-context/persistence.js';
+import { DocumentPolicy } from '../modules/project-context/policy.js';
+import { ProjectContextModelBudgets } from '../modules/project-context/model-budget.js';
+import { ProjectContextTokenizer } from '../adapters/tokenizer/project-context.js';
+import { projectContextGit } from '../adapters/git/project-context.js';
+import { withTimeout } from './resilience.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -52,6 +59,7 @@ export interface ContainerOverrides {
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
+  projectContext?: ProjectContextService;
 }
 
 export class Container {
@@ -78,6 +86,8 @@ export class Container {
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
+  private _projectContext?: ProjectContextService;
+  private _contextModelBudgets?: ProjectContextModelBudgets;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -137,6 +147,21 @@ export class Container {
     if (this.overrides.tokenizer) return this.overrides.tokenizer;
     this._tokenizer ??= new TiktokenTokenizer();
     return this._tokenizer;
+  }
+
+  get projectContext(): ProjectContextService {
+    if (this.overrides.projectContext) return this.overrides.projectContext;
+    this._contextModelBudgets ??= new ProjectContextModelBudgets(
+      (provider) => withTimeout(this.llm(provider).then((client) => client.listModels()), 750),
+      (provider, model) => {
+        const limits = provider === 'openai' ? openAIModelLimits(model) : undefined;
+        return limits ? { id: model, ...limits } : undefined;
+      },
+    );
+    return (this._projectContext ??= new ProjectContextService(
+      new ProjectContextPersistence(this.db), projectContextGit(this.git), new DocumentPolicy(this.config.projectContextRoots),
+      new ProjectContextTokenizer(), this._contextModelBudgets,
+    ));
   }
 
   /**
@@ -241,6 +266,7 @@ export class Container {
    */
   invalidateSecretCaches(): void {
     this.llmCache.clear();
+    this._contextModelBudgets?.clear();
     this._github = undefined;
     this._embedder = undefined;
   }

@@ -164,6 +164,7 @@ export const PrMeta = z.object({
   author: z.string(),
   branch: z.string(),
   base: z.string(),
+  base_sha: z.string().nullish(),
   head_sha: z.string(),
   additions: z.number().int(),
   deletions: z.number().int(),
