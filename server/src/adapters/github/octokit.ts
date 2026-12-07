@@ -4,6 +4,7 @@ import type {
   RepoRef,
   PrMeta,
   PrDetail,
+  PrFile,
   PrStatus,
   GitHubReviewPayload,
   CreateReviewCommentInput,
@@ -20,6 +21,14 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
   if (state === 'closed') return 'closed';
   return 'open';
+}
+
+function fileStatus(status: string): PrFile['status'] {
+  switch (status) {
+    case 'added': case 'modified': case 'removed': case 'renamed':
+    case 'copied': case 'changed': case 'unchanged': return status;
+    default: return null;
+  }
 }
 
 /**
@@ -89,6 +98,13 @@ export class OctokitGitHubClient implements GitHubClient {
             pull_number: n,
             per_page: 100,
           });
+          // The files endpoint follows the live PR. Bracket it with revision reads.
+          const { data: confirmed } = await this.octokit.rest.pulls.get({
+            owner: repo.owner, repo: repo.name, pull_number: n,
+          });
+          if (confirmed.base.sha !== pr.base.sha || confirmed.head.sha !== pr.head.sha) {
+            throw new Error('Pull request changed during file fetch');
+          }
           const linkedIssue = await this.resolveLinkedIssue(repo, pr.body ?? '');
           return {
             number: pr.number,
@@ -98,6 +114,7 @@ export class OctokitGitHubClient implements GitHubClient {
             base: pr.base.ref,
             base_sha: pr.base.sha,
             head_sha: pr.head.sha,
+            file_snapshot_verified: true,
             additions: pr.additions,
             deletions: pr.deletions,
             files_count: pr.changed_files,
@@ -105,12 +122,19 @@ export class OctokitGitHubClient implements GitHubClient {
             opened_at: pr.created_at,
             updated_at: pr.updated_at,
             body: pr.body,
-            files: files.map((f) => ({
-              path: f.filename,
-              additions: f.additions,
-              deletions: f.deletions,
-              patch: f.patch,
-            })),
+            files: files.map((f) => {
+              const status = fileStatus(f.status);
+              const headRepo = pr.head.repo;
+              // GitHub's deleted-file blob can be at the merge base. Use it
+              // only when its URL identifies the captured PR base itself.
+              const basePath = `https://github.com/${repo.owner}/${repo.name}/blob/${pr.base.sha}/`;
+              const blob = status === 'removed'
+                ? f.blob_url.startsWith(basePath)
+                  ? { owner: repo.owner, repo: repo.name, revision: pr.base.sha } : null
+                : status && headRepo
+                  ? { owner: headRepo.owner.login, repo: headRepo.name, revision: pr.head.sha } : null;
+              return { path: f.filename, additions: f.additions, deletions: f.deletions, patch: f.patch, status, blob };
+            }),
             commits: commits.map((c) => ({
               sha: c.sha,
               message: c.commit.message,

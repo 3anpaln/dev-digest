@@ -32,3 +32,15 @@ Apply the implementation skills from [`.claude/skills`](.claude/skills). The ser
 | Browser journey and submission | AC-01, AC-10–11, AC-18–19, NFR-05 | The orchestrator runs a seeded browser flow with `bash scripts/e2e.sh` from the root using Docker and agent-browser. Verify keyboard navigation, actual scrolling, and file fallback. Record the Architecture Review outcome and check the submission note against the cross-model review. |
 
 **Recommended execution mode is multi-agent.** Settle the revision and API contracts first. Then the server worker can own the brief module, persistence, provider adapters, and backend checks while the Studio worker owns the client card, diff navigation, and component checks. The orchestrator owns integrated verification.
+
+## AC-19 submission note
+
+**2026-12-07** The independent plan reviewer used **GPT-6 Luna** (`gpt-6-luna`, high reasoning effort), as configured for the Codex architecture-reviewer role. It reviewed the approved plan at `7164e60` against SPEC-03, with `7cf218c` as the planning baseline. [Reviewer configuration](.codex/agents/architecture-reviewer.toml#L3) · [SPEC-03 AC-19](specs/pr_why.md?plain=1#L57)
+
+| Finding | Implementation evidence |
+| --- | --- |
+| **P1 · AC-05.** The plan describes verified link targets on the server but leaves Studio risk rendering and its checks implicit. The reviewer called out risk names, file references, GitHub links, and the empty state. | Studio renders risk titles, verified file references, and the empty state. Server tests check target construction. The Studio tests lack a dedicated assertion for risk links and the empty state. [Risk rendering](client/src/app/repos/%5BrepoId%5D/pulls/%5Bnumber%5D/_components/OverviewTab/PrBriefCard.tsx#L101) · [Grounding test](server/test/pr-brief.test.ts#L105) |
+| **P2 · NFR-06.** The plan lists telemetry fields but leaves verification of those fields and redaction implicit. The reviewer called out PR prose, attachment text, patch text, and raw output. | Transport tests assert model, byte count, attempts, and outcome, and check that a PR prose sentinel is absent from reported data. A dedicated log assertion for each remaining source is still missing. [Telemetry test](server/test/pr-brief.test.ts#L130) |
+| **P2 · AC-02.** The plan leaves brief read-error recovery and its test implicit. | Studio offers **Retry loading brief** after a failed GET. Its component test retries the read before starting explicit generation. [Read retry test](client/src/app/repos/%5BrepoId%5D/pulls/%5Bnumber%5D/_components/OverviewTab/PrBriefCard.test.tsx#L72) |
+
+The reviewer found no dependency-direction issue and confirmed that in-process generation tracking fits the documented single-API deployment assumption. The reviewer also confirmed that restart recovery is outside the requirement for reloading Overview during generation.

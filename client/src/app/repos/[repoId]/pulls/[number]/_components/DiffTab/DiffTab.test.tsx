@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { FindingRecord, PrFile, PrReviewComment, SmartDiffResponse } from "@devdigest/shared";
 import prReview from "../../../../../../../../messages/en/prReview.json";
 import shell from "../../../../../../../../messages/en/shell.json";
+import brief from "../../../../../../../../messages/en/brief.json";
 import { usePrReviews } from "@/lib/hooks/reviews";
 import { DiffTab } from "./DiffTab";
 
@@ -64,7 +65,7 @@ function renderDiff(displayedFiles = files) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
   render(
     <QueryClientProvider client={client}>
-      <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
+      <NextIntlClientProvider locale="en" messages={{ prReview, shell, brief }}>
         <LoadedDiff displayedFiles={displayedFiles} />
       </NextIntlClientProvider>
     </QueryClientProvider>,

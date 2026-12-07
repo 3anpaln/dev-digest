@@ -5,7 +5,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
-import type { FindingRecord } from "@devdigest/shared";
+import type { BriefFocus, FindingRecord } from "@devdigest/shared";
 import type { PrFile } from "@/lib/types";
 import { AUTO_EXPAND_MAX_LINES } from "../constants";
 import { parsePatch, type Line } from "../helpers";
@@ -33,16 +33,28 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting, findings, renderFinding, defaultOpen }: {
+export function FileCard({ file, commenting, findings, renderFinding, defaultOpen, target }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: FindingRecord[];
   renderFinding?: (finding: FindingRecord) => React.ReactNode;
   defaultOpen?: boolean;
+  target?: BriefFocus;
 }) {
   const t = useTranslations();
   const [openOverride, setOpenOverride] = React.useState<boolean>();
-  const open = openOverride ?? defaultOpen ?? ((file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES);
+  const open = openOverride ?? (target ? true : defaultOpen) ?? ((file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES);
+  const fileHeader = React.useRef<HTMLButtonElement>(null);
+  const targetLine = React.useRef<HTMLDivElement>(null);
+  const revealed = React.useRef<BriefFocus>(undefined);
+  React.useEffect(() => {
+    if (!target || !open || revealed.current === target) return;
+    const element = targetLine.current ?? fileHeader.current;
+    if (!element) return;
+    revealed.current = target;
+    element.focus({ preventScroll: true });
+    element.scrollIntoView?.({ block: "center", inline: "nearest" });
+  }, [open, target, file.patch]);
   const { lines, renderedKeys } = React.useMemo(() => {
     const lines = parsePatch(file.patch);
     return { lines, renderedKeys: new Set(lines.flatMap(keysForLine)) };
@@ -76,7 +88,7 @@ export function FileCard({ file, commenting, findings, renderFinding, defaultOpe
 
   return (
     <div style={s.fileCard}>
-      <button type="button" aria-expanded={open} onClick={() => setOpenOverride(!open)} style={s.fileHeader}>
+      <button ref={fileHeader} type="button" aria-expanded={open} onClick={() => setOpenOverride(!open)} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} aria-hidden />
         <Icon.FileText size={14} style={s.fileIcon} aria-hidden />
         <span style={s.fileIdentity}>
@@ -114,6 +126,8 @@ export function FileCard({ file, commenting, findings, renderFinding, defaultOpe
                   commenting={commenting}
                   findings={key ? findingsByLine.get(key) : undefined}
                   renderFinding={renderFinding}
+                  focusRef={target && (target.side === "LEFT" ? ln.oldNo : ln.newNo) === target.line
+                    ? targetLine : undefined}
                 />
               );
             })

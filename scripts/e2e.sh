@@ -139,7 +139,7 @@ export DEVDIGEST_CLONE_DIR="$E2E_CLONE_DIR"
 # tsx directly (not `pnpm start`, which needs a build; not `tsx watch`, to avoid
 # a mid-suite watcher restart).
 log "starting API on :$API_PORT"
-(cd server && NODE_ENV=test pnpm exec tsx src/server.ts) &
+(cd server && NODE_ENV=test pnpm exec tsx test/fixtures/browser-api.ts) &
 SERVER_PID=$!
 log "waiting for API /health"
 api_up=0

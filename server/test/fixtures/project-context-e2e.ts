@@ -4,7 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { and, eq } from 'drizzle-orm';
 import { serializeProjectContext } from '@devdigest/reviewer-core';
-import type { OnboardingTour, RunTrace } from '@devdigest/shared';
+import { PrBrief, type OnboardingTour, type RunTrace } from '@devdigest/shared';
 import { createDb } from '../../src/db/client.js';
 import * as schema from '../../src/db/schema.js';
 import { INDEXER_VERSION } from '../../src/modules/repo-intel/constants.js';
@@ -77,7 +77,30 @@ async function seedBrowserData(databaseUrl: string, checkout: string, baseSha: s
       const saved = { json: tour, generatedAt: new Date('2026-12-07T12:00:00Z') };
       await tx.insert(schema.onboarding).values({ repoId: repo.id, ...saved })
         .onConflictDoUpdate({ target: schema.onboarding.repoId, set: saved });
-      await tx.update(schema.pullRequests).set({ baseSha }).where(eq(schema.pullRequests.id, pull.id));
+      await tx.update(schema.pullRequests).set({
+        baseSha, snapshotBaseSha: baseSha, snapshotHeadSha: pull.headSha,
+      }).where(eq(schema.pullRequests.id, pull.id));
+      const limiter = 'src/middleware/ratelimit.ts';
+      const patch = ['@@ -0,0 +1,150 @@',
+        ...Array.from({ length: 149 }, (_, index) => '+// Rate limiter setup ' + (index + 1)),
+        '+return applyRateLimit();'].join('\n');
+      await tx.update(schema.prFiles).set({ patch, additions: 150, status: 'added' })
+        .where(and(eq(schema.prFiles.prId, pull.id), eq(schema.prFiles.path, limiter)));
+      const brief = PrBrief.parse({
+        base_sha: baseSha, head_sha: pull.headSha,
+        summary: 'Add a rate limiter for unauthenticated requests.',
+        intent: null, blast: null, risks: { risks: [] }, history: { history: [] },
+        review_focus: [
+          { file: limiter, line: 150, side: 'RIGHT', reason: 'Review the limiter entry point.' },
+          // Simulate a diff response that cannot render a previously saved line.
+          { file: 'src/api/users.ts', line: 45, side: 'RIGHT', reason: 'Review the affected user endpoint.' },
+        ],
+        evidence: { intent: 'missing', blast: 'missing', files: 'partial', description: 'available', attachments: 'available' },
+        risk_targets: [],
+        attribution: [{ type: 'Specs', agents: [{ id: agent.id, name: agent.name }] }],
+      });
+      await tx.insert(schema.prBrief).values({ prId: pull.id, json: brief })
+        .onConflictDoUpdate({ target: schema.prBrief.prId, set: { json: brief } });
       const run = {
         workspaceId: repo.workspaceId,
         agentId: agent.id,

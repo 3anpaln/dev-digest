@@ -7,7 +7,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { PrFile } from "@/lib/types";
-import type { FindingRecord } from "@devdigest/shared";
+import type { BriefFocus, FindingRecord } from "@devdigest/shared";
 import { type DiffCommentApi } from "../comments";
 import { s } from "../styles";
 import { FileCard } from "../FileCard";
@@ -18,12 +18,14 @@ export function DiffViewer({
   findingsByFile,
   renderFinding,
   getDefaultFileOpen,
+  target,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   findingsByFile?: ReadonlyMap<string, FindingRecord[]>;
   renderFinding?: (finding: FindingRecord) => React.ReactNode;
   getDefaultFileOpen?: (file: PrFile) => boolean | undefined;
+  target?: BriefFocus;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -39,6 +41,7 @@ export function DiffViewer({
           findings={findingsByFile?.get(f.path)}
           renderFinding={renderFinding}
           defaultOpen={getDefaultFileOpen?.(f)}
+          target={target?.file === f.path ? target : undefined}
         />
       ))}
     </div>

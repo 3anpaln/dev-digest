@@ -53,13 +53,14 @@ describe('PR intent evidence', () => {
       structured: { summary: 'Throttle public traffic', in_scope: ['Public endpoints'], out_of_scope: [] },
     });
     const writes = vi.fn<ReviewRepository['upsertIntent']>().mockResolvedValue(true);
+    const getIntent = vi.fn<ReviewRepository['getIntent']>();
     const container = {
       db: { select: () => ({ from: () => ({ where: async () => [] }) }) },
       llm: async () => llm,
-      reviewRepo: { getPrFiles: async () => [], getIntent: async () => undefined, upsertIntent: writes },
+      reviewRepo: { getPrFiles: async () => [], getIntent, upsertIntent: writes },
     } as unknown as Container;
     const service = new IntentService(container);
-    const pull = { id: 'pr', workspaceId: 'ws', headSha: 'abc', base: 'main', title: 'Private title', body: '' } as PullRow;
+    const pull = { id: 'pr', workspaceId: 'ws', headSha: 'abc', baseSha: 'base-1', base: 'main', title: 'Private title', body: '' } as PullRow;
     const repo = { owner: 'acme', name: 'payments' } as Parameters<IntentService['resolve']>[1];
     const diff = await new MockGitClient().diff();
     const report = vi.fn();
@@ -80,6 +81,12 @@ describe('PR intent evidence', () => {
     expect(JSON.stringify(call)).not.toContain('sk_live_xxx');
     expect(JSON.stringify(report.mock.calls)).toContain('estimatedTokensIn');
     expect(JSON.stringify(report.mock.calls)).not.toContain('Private title');
+    const [, classified, evidence] = writes.mock.calls[0]!;
+    getIntent.mockResolvedValue({
+      prId: pull.id, intent: classified.summary, inScope: classified.in_scope, outOfScope: classified.out_of_scope, evidence,
+    });
+    expect(await service.readSaved(pull)).toMatchObject({ stale: false });
+    expect(await service.readSaved({ ...pull, baseSha: 'base-2' })).toMatchObject({ stale: true });
   });
 
   it('requires public routable addresses for outbound documents', () => {

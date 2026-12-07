@@ -16,11 +16,11 @@ import { ExternalServiceError, ResponseTokenLimitError } from '../../platform/er
 
 class ReviewAnthropicClient extends Anthropic {
   override buildRequest(
-    options: Parameters<Anthropic['buildRequest']>[0] & { beforeAttempt?: (retryCount?: number) => void },
+    options: Parameters<Anthropic['buildRequest']>[0] & { beforeAttempt?: (retryCount: number | undefined, body: unknown) => void },
     props?: { retryCount?: number },
   ) {
     const request = super.buildRequest(options, props);
-    options.beforeAttempt?.(props?.retryCount);
+    options.beforeAttempt?.(props?.retryCount, request.req.body);
     return request;
   }
 }
@@ -77,8 +77,8 @@ export class AnthropicProvider implements LLMProvider {
   readonly id = 'anthropic' as const;
   private client: Anthropic;
 
-  constructor(apiKey: string) {
-    this.client = new ReviewAnthropicClient({ apiKey });
+  constructor(apiKey: string, fetch?: NonNullable<ConstructorParameters<typeof Anthropic>[0]>['fetch']) {
+    this.client = new ReviewAnthropicClient({ apiKey, fetch });
   }
 
   async listModels(): Promise<ModelInfo[]> {
@@ -133,7 +133,9 @@ export class AnthropicProvider implements LLMProvider {
     );
     const options = {
       timeout: req.timeoutMs ?? DEFAULT_TIMEOUT,
-      beforeAttempt: (retryCount?: number) => costs.beforeAttempt(retryCount, () => {
+      maxRetries: req.transportRetries,
+      beforeAttempt: (retryCount: number | undefined, body: unknown) => costs.beforeAttempt(retryCount, () => {
+        if (req.checkSerializedInput) req.checkSerializedInput(typeof body === 'string' ? body : '');
         req.checkInputBudget?.(inputText(prompt));
       }),
     };
@@ -149,7 +151,7 @@ export class AnthropicProvider implements LLMProvider {
           }, options),
           options.timeout,
         ).catch(costs.failed),
-        { onRetry: () => costs.retry('transport') },
+        { retries: req.transportRetries, onRetry: () => costs.retry('transport') },
       );
       const usage = res.usage;
       if (usage == null) {

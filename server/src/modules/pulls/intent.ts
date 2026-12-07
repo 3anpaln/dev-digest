@@ -24,8 +24,10 @@ const SYSTEM = [
   'Use the title, paths and hunk headers to infer probable intent when documentation is thin. Leave uncertain scope lists empty.',
 ].join('\n');
 
-function fingerprint(pull: PullRow): string {
-  return createHash('sha256').update(JSON.stringify([pull.headSha, pull.base, pull.title, pull.body])).digest('hex');
+type IntentRevision = Pick<PullRow, 'id' | 'headSha' | 'baseSha' | 'base' | 'title' | 'body'>;
+
+function fingerprint(pull: IntentRevision): string {
+  return createHash('sha256').update(JSON.stringify([pull.headSha, pull.baseSha, pull.base, pull.title, pull.body])).digest('hex');
 }
 
 export class IntentService {
@@ -113,7 +115,7 @@ export class IntentService {
     }
   }
 
-  private async readSaved(pull: PullRow): Promise<PrIntentRecord | null> {
+  async readSaved(pull: IntentRevision): Promise<PrIntentRecord | null> {
     const row = await this.container.reviewRepo.getIntent(pull.id);
     if (!row?.evidence) return null;
     const { confidence, sources, model, classified_at } = row.evidence;

@@ -68,6 +68,7 @@ flowchart TB
     projectContext["project-context<br/>/repos/:id/context"]
     onboarding["onboarding<br/>/repos/:repoId/onboarding · /generate"]
     pulls["pulls<br/>/pulls/:id · /pulls/:id/comments · /pulls/:id/smart-diff<br/>/repos/:id/pulls/by-number/:number"]
+    brief["brief<br/>GET and POST /pulls/:id/brief"]
     polling["polling<br/>/repos/:id/poll"]
   end
   subgraph Review["Review & runs"]
@@ -86,6 +87,8 @@ flowchart TB
   end
   HEALTH["/health (liveness) · /health/ready (DB ping → 200/503)"]
 ```
+
+`GET /pulls/:id/brief` reads the last valid PR Brief and the generation state for the current base and head commits. `POST /pulls/:id/brief` starts or joins generation and returns HTTP 202. The previous brief stays readable until a new result passes validation and the revision check. Active attempts live in the API process, and the last published brief survives API restarts.
 
 Smart Diff groups files from the saved PR snapshot and returns finding locations for the same workspace. [Smart Diff spec](../specs/smart-diff.md)
 

@@ -19,6 +19,7 @@ export function CodeLine({
   commenting,
   findings,
   renderFinding,
+  focusRef,
 }: {
   ln: Line;
   path: string;
@@ -26,6 +27,7 @@ export function CodeLine({
   commenting?: DiffCommentApi;
   findings?: FindingRecord[];
   renderFinding?: (finding: FindingRecord) => React.ReactNode;
+  focusRef?: React.Ref<HTMLDivElement>;
 }) {
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
@@ -48,6 +50,8 @@ export function CodeLine({
 
   return (
     <div
+      ref={focusRef}
+      tabIndex={focusRef ? -1 : undefined}
       style={cs.rowWrap}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
