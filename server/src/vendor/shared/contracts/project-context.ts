@@ -15,9 +15,14 @@ const CatalogDocument = z.object({
 
 export const ProjectContextCatalog = z.object({
   revision: Revision,
-  documents: z.array(CatalogDocument),
+  documents: z.array(CatalogDocument.extend({ used_by: z.array(z.object({ id: z.string(), name: z.string() })).optional() })),
   capped: z.boolean(),
   can_edit: z.boolean(),
+  summary: z.object({
+    total_tokens: TokenCount,
+    counted_documents: TokenCount,
+    updated_at: z.string().datetime(),
+  }).optional(),
 });
 export type ProjectContextCatalog = z.infer<typeof ProjectContextCatalog>;
 
@@ -74,6 +79,7 @@ export type ProjectContextDraftInput = z.infer<typeof ProjectContextDraftInput>;
 
 export const ProjectContextEvidence = z.object({
   revision: Revision,
+  block_tokens: z.object({ tokens: TokenCount, estimated: z.boolean() }).optional(),
   documents: z.array(DocumentTokens.extend({
     estimated: z.boolean(),
     content: z.string(),

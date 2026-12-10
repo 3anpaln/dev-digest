@@ -94,7 +94,7 @@ Smart Diff groups files from the saved PR snapshot and returns finding locations
 
 Blast radius groups indexed callers, HTTP endpoints, and scheduled jobs by changed symbol. Studio and the MCP tool use the same workspace-scoped route and index status. [Blast radius spec](../specs/blast-radius.md)
 
-Project Context exposes the synced Markdown catalog, draft and attachment persistence, and token estimates under the active repository. [Project Context guide](../docs/project-context.md)
+Project Context exposes the synced Markdown catalog, draft and attachment persistence, and token estimates under the active repository. Use `GET /repos/:repoId/context?view=library` for the catalog with agent usage and totals. `POST /repos/:repoId/context/reindex` rescans the synced default branch and returns the refreshed library. [Project Context guide](../docs/project-context.md)
 
 Onboarding reads index readiness, the latest attempt, and the saved tour for workspace members and viewers. Owners and members can POST to `/repos/:repoId/onboarding/generate` and receive `202` with the current attempt. The job pins the indexed default branch revision and publishes the tour after validation. Saved results without verifiable revision metadata indicate that regeneration is required. [Onboarding Generator spec](../specs/onboarding-generator.md)
 

@@ -3,6 +3,8 @@
 .stack h2, .stack h3 { font-size: 16px; font-weight: 700; }
 .rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .catalogRows { max-block-size: min(46dvh, 30rem); overflow: auto; padding: 3px; }
+.catalogRows .catalogLabel { color: var(--text-secondary); font-size: 12px; text-transform: uppercase; }
+.catalogGroup { display: grid; gap: 6px; margin-block-start: 8px; }
 .row {
   display: flex;
   align-items: center;

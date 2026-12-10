@@ -96,6 +96,7 @@ describe('Project Context in review execution', () => {
       expect(dispatched[0]?.messages[1]?.content).toContain(context);
       expect(traces.get('attached')?.project_context).toMatchObject({
         revision: expected, documents: [{ path: 'specs/rules.md' }],
+        block_tokens: { tokens: context?.length, estimated: true },
       });
     } else if (!expected) {
       expect(dispatched).toHaveLength(1);

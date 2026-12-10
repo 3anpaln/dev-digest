@@ -8,6 +8,18 @@
 .library h1 { font-size: 18px; font-weight: 700; }
 .library section ul { max-block-size: 16rem; overflow: auto; padding: 3px; }
 .library button[aria-current="true"] { color: var(--accent-text); font-weight: 600; }
+.usage { flex-basis: 100%; color: var(--text-secondary); font-size: 12px; }
+.usage summary { cursor: pointer; }
+.usage ul { margin: 4px 0; padding-inline-start: 24px; }
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
 .source { min-height: 20rem; resize: vertical; }
 @media (max-width: 1040px) {
   .layout { grid-template-columns: minmax(0, 1fr); }

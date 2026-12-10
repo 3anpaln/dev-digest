@@ -2,9 +2,11 @@
 
 Open **Workspace → Project Context** for the active repository. The catalog shows Markdown from the synced default branch. Paths distinguish files with the same name, and the displayed commit identifies the source for previews. The catalog shows up to 5,000 files. A saved attachment can remain eligible after it falls outside that list.
 
+**Serializes as** groups published documents by their configured type. Expand **Used by N agents** to see agents that attach the document directly or inherit it from an enabled skill. The footer shows the published document count, estimated document tokens, and the time of the catalog scan. Use **Refresh documents** to rescan the synced revision in place after a repository sync. Large catalogs or unreadable files can leave the token estimate partial.
+
 Use an agent's **Context** tab or a skill's **Project context to use** section to choose and order attachments for the active project. The agent estimate includes enabled skills. Direct selections come first, followed by skill selections in skill order. Each path contributes once. The estimate shows the contribution of the Project Context section to one review request.
 
-A PR review reads the attachments at the PR's recorded base commit. Open **Agent runs**, select the run trace, and expand **Project context — attached specs (untrusted)** in **Prompt Assembly** to see the text supplied to the reviewer. Run history records any context failure and identifies the relevant agent or skill configuration.
+A PR review reads the attachments at the PR's recorded base commit. Open **Agent runs**, select the run trace, and expand **Project context — attached specs (untrusted)** in **Prompt Assembly** to see the text supplied to the reviewer. The row shows the serialized block's tokens per review request when the run recorded that count. Run history records any context failure and identifies the relevant agent or skill configuration.
 
 Each document has a 256 KiB read limit. Studio and the executor support up to 5,000 attachments per selection and enforce a 16 MiB processing limit covering Markdown and prompt framing. The full review request must fit the model's usable input budget when that budget is known.
 

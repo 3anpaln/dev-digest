@@ -37,6 +37,7 @@ export interface ContextStore {
     enabledSkillIds: string[];
   }>;
   saveSelection(scope: ProjectScope, type: TargetType, id: string, paths: string[]): Promise<void>;
+  agentAttachments(scope: ProjectScope): Promise<{ id: string; name: string; paths: string[] }[]>;
   listDrafts(scope: ProjectScope, authorId: string): Promise<DraftRecord[]>;
   draft(scope: ProjectScope, authorId: string, path: string): Promise<DraftRecord | undefined>;
   saveDraft(scope: ProjectScope, authorId: string, record: Omit<DraftRecord, 'version'>, version: number | null): Promise<DraftRecord | undefined>;

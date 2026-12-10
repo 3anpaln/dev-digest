@@ -14,6 +14,7 @@ const TargetParams = RepoParams.extend({ targetType: ProjectContextTargetType, t
 const Path = z.string().min(1).max(MAX_PATH_LENGTH);
 const PathQuery = z.object({ path: Path });
 const RevisionQuery = z.object({ pullId: Id.optional() });
+const CatalogQuery = RevisionQuery.extend({ view: z.literal('library').optional() });
 const Model = z.string().min(1).max(256);
 const DocumentQuery = PathQuery.merge(RevisionQuery).extend({ model: Model.optional() });
 const Paths = z.array(Path);
@@ -40,8 +41,11 @@ export default async function projectContextRoutes(appBase: FastifyInstance) {
     return [{ workspaceId: actor.workspaceId, repoId }, actor] as const;
   };
 
-  app.get(root, { schema: { params: RepoParams, querystring: RevisionQuery, response: { 200: ProjectContextCatalog } } }, async (req) => {
-    return container.projectContext.catalog(...await context(req, req.params.repoId), req.query.pullId);
+  app.get(root, { schema: { params: RepoParams, querystring: CatalogQuery, response: { 200: ProjectContextCatalog } } }, async (req) => {
+    return container.projectContext.catalog(...await context(req, req.params.repoId), req.query.pullId, req.query.view === 'library');
+  });
+  app.post(`${root}/reindex`, { schema: { params: RepoParams, response: { 200: ProjectContextCatalog } } }, async (req) => {
+    return container.projectContext.reindex(...await context(req, req.params.repoId));
   });
   app.get(`${root}/document`, { schema: { params: RepoParams, querystring: DocumentQuery, response: { 200: ProjectContextDocument } } }, async (req) => {
     const { path, model, pullId } = req.query;

@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { Badge, Button } from "@devdigest/ui";
 import type { ProjectContextDraft } from "@devdigest/shared";
-import { DocumentCatalog, DocumentType } from "@/components/project-context/DocumentCatalog";
+import { DocumentCatalog } from "@/components/project-context/DocumentCatalog";
 import { DocumentPreview } from "@/components/project-context/DocumentPreview";
 import shared from "@/components/project-context/project-context.module.css";
 import {
-  useProjectContextCatalog,
+  useProjectContextLibrary,
   useProjectContextDocument,
   useProjectContextDrafts,
+  useReindexProjectContext,
 } from "@/lib/hooks/project-context";
 import { useRepoNotFound } from "@/lib/repo-context";
 import { DraftEditor, type DraftState } from "./DraftEditor";
@@ -21,18 +22,22 @@ export function ProjectContextLibrary({ repoId }: { repoId: string }) {
   const t = useTranslations("context");
   const unavailable = useRepoNotFound(repoId);
   if (repoId === "_" || unavailable) return <p className={styles.detail}>{t("noProject")}</p>;
-  return <Library repoId={repoId} />;
+  return <Library key={repoId} repoId={repoId} />;
 }
 
 function Library({ repoId }: { repoId: string }) {
   const t = useTranslations("context");
+  const format = useFormatter();
   const [path, setPath] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [newMode, setNewMode] = useState<"new" | "upload" | null>(null);
-  const catalog = useProjectContextCatalog(repoId);
+  const catalog = useProjectContextLibrary(repoId);
+  const reindex = useReindexProjectContext(repoId);
   const drafts = useProjectContextDrafts(repoId);
-  const preview = useProjectContextDocument(repoId, catalog.data?.revision, path);
   const published = new Set(catalog.data?.documents.map((entry) => entry.path));
+  const publishedPath = path && published.has(path) ? path : null;
+  const preview = useProjectContextDocument(repoId, catalog.data?.revision, publishedPath);
+  const summary = catalog.data?.summary;
   const draftPaths = new Set(drafts.data?.map((entry) => entry.path));
   const selectedSavedDraft = drafts.data?.find((entry) => entry.path === path);
   const canEdit = catalog.data?.can_edit === true;
@@ -84,12 +89,23 @@ function Library({ repoId }: { repoId: string }) {
           <Button size="sm" icon="Upload" onClick={() => { if (!keepEdit()) setNewMode("upload"); }}>{t("upload")}</Button>
         </div>}
         {catalog.data?.can_edit === false && <p>{t("readonly")}</p>}
-        <DocumentCatalog catalog={catalog} listLabel={t("title")} renderDocument={({ path: documentPath, type }) => (
+        <DocumentCatalog catalog={catalog} listLabel={t("title")} libraryRefresh={{
+          run: () => reindex.mutate(), pending: reindex.isPending, error: reindex.error,
+        }} renderDocument={({ path: documentPath, used_by }) => (
           <>
             <button className={`mono ${shared.path}`} type="button" aria-current={path === documentPath ? "true" : undefined}
               onClick={() => openPublished(documentPath)}>{documentPath}</button>
-            <DocumentType type={type} />
             {draftPaths.has(documentPath) && <Badge color="var(--text-secondary)">{t("draft")}</Badge>}
+            {used_by && (
+              <div className={styles.usage}>
+                {used_by.length ? (
+                  <details>
+                    <summary>{t("usedBy", { count: used_by.length })}</summary>
+                    <ul>{used_by.map(({ id, name }) => <li key={id}>{name}</li>)}</ul>
+                  </details>
+                ) : t("usedBy", { count: 0 })}
+              </div>
+            )}
           </>
         )} />
         {drafts.isError && <p role="alert">{drafts.error.message}{" "}<Button size="sm" onClick={() => void drafts.refetch()}>{t("retry")}</Button></p>}
@@ -106,13 +122,24 @@ function Library({ repoId }: { repoId: string }) {
             </ul>
           </section>
         )}
+        {summary && (
+          <footer className={styles.footer} aria-live="polite">
+            <span>{t("documentCount", { count: published.size })}</span>
+            <span>{summary.counted_documents === published.size
+              ? t("estimatedTokens", { count: summary.total_tokens })
+              : t("partialTokens", { count: summary.total_tokens, documents: summary.counted_documents })}</span>
+            <time dateTime={summary.updated_at}>{t("lastUpdated", {
+              date: format.dateTime(new Date(summary.updated_at), { dateStyle: "medium", timeStyle: "short" }),
+            })}</time>
+          </footer>
+        )}
       </aside>
       <section className={styles.detail}>
         {draft ? (
           <DraftEditor key={draft.value.path} repoId={repoId} draft={draft} canEdit={canEdit} onChange={setDraft}
             publishedRevision={published.has(draft.value.path) ? catalog.data?.revision : undefined}
             onPublished={published.has(draft.value.path) ? () => openPublished(draft.value.path) : undefined} />
-        ) : path ? (
+        ) : publishedPath ? (
           <div className={shared.stack}>
             <div className={shared.actions}>
               <h2 className={`mono ${shared.path}`}>{path}</h2>

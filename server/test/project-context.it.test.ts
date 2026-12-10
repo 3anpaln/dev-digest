@@ -132,6 +132,32 @@ suite('Project Context API with PostgreSQL', () => {
     expect((await ownerApp.inject({ url: agent })).json()).toEqual({ paths: ['docs/team.md'] });
     expect((await ownerApp.inject({ url: `/repos/${otherRepoId}/context/attachments/skill/${skillId}` })).json()).toEqual({ paths: [] });
 
+    const library = await viewerApp.inject({ url: `${root()}?view=library` });
+    expect(library.statusCode).toBe(200);
+    const reviewer = [{ id: agentId, name: 'Reviewer' }];
+    expect(library.json()).toMatchObject({
+      can_edit: false,
+      documents: [{ path: 'docs/team.md', used_by: reviewer }, { path: 'specs/invariant.md', used_by: reviewer }],
+      summary: { counted_documents: 2, total_tokens: 5, updated_at: expect.any(String) },
+    });
+    const other = await ownerApp.inject({ url: `/repos/${otherRepoId}/context?view=library` });
+    expect(other.json().documents).toMatchObject([{ used_by: [] }, { used_by: [] }]);
+    expect((await outsideApp.inject({ method: 'POST', url: `${root()}/reindex` })).statusCode).toBe(404);
+
+    const branch = vi.spyOn(git, 'branchHead').mockResolvedValueOnce(HEAD_SHA);
+    const paths = vi.spyOn(git, 'listTrackedSourcePaths').mockResolvedValueOnce(['specs/invariant.md']);
+    try {
+      const updated = await viewerApp.inject({ method: 'POST', url: `${root()}/reindex` });
+      expect(updated.statusCode).toBe(200);
+      expect(updated.json()).toMatchObject({
+        revision: HEAD_SHA, documents: [{ path: 'specs/invariant.md', used_by: reviewer }],
+        summary: { counted_documents: 1, total_tokens: 3 },
+      });
+    } finally {
+      paths.mockRestore();
+      branch.mockRestore();
+    }
+
     const payload = { paths: [], agentId, pullId, skillIds: [disabledSkillId, skillId] };
     const estimate = await ownerApp.inject({ method: 'POST', url: `${root()}/estimate`, payload });
     expect(estimate.statusCode).toBe(200);
@@ -142,6 +168,13 @@ suite('Project Context API with PostgreSQL', () => {
       { path: 'docs/team.md', source: { kind: 'agent' } }, { path: 'specs/invariant.md', source: { kind: 'skill', name: 'Guidance' } },
     ]);
     expect((await ownerApp.inject({ method: 'PUT', url: agent, payload: { paths: [] } })).json()).toEqual({ paths: [] });
+    expect((await ownerApp.inject({ method: 'PUT', url: skill, payload: { paths: ['specs/invariant.md'] } })).statusCode).toBe(200);
+    const changedUsage = await viewerApp.inject({ url: `${root()}?view=library` });
+    expect(changedUsage.json()).toMatchObject({
+      revision: DEFAULT_SHA,
+      documents: [{ path: 'docs/team.md', used_by: [] }, { path: 'specs/invariant.md', used_by: reviewer }],
+      summary: library.json().summary,
+    });
   });
 
   it('keeps drafts private, checks duplicate destinations, and rejects stale saves', async () => {

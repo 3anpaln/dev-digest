@@ -90,6 +90,7 @@ describe('review skill dispatch persistence', () => {
         specs_read: ['specs/architecture.md'],
         project_context: {
           revision: 'pinned-base', input_limit: null, advisory_threshold: null,
+          block_tokens: { tokens: 10, estimated: false },
           documents: [{
             path: 'specs/architecture.md', tokens: 10, estimated: false,
             content: content.replace('</untrusted>', '&lt;/untrusted>'),
