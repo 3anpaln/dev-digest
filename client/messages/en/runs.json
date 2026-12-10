@@ -64,6 +64,8 @@
       "unverified": "Unverified",
       "unavailable": "Detail unavailable",
       "documents": "Attached documents",
+      "documentTextTokens": "{count, number} tokens in document text",
+      "estimatedDocumentTextTokens": "Estimated {count, number} tokens in document text",
       "tokens": "{count, number} tokens",
       "estimatedTokens": "Estimated {count, number} tokens"
     },

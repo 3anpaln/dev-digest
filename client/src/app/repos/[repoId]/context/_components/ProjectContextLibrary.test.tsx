@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Blob as NodeBlob } from "node:buffer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ProjectContextDraftInput } from "@devdigest/shared";
+import type { ProjectContextCatalog, ProjectContextDraftInput } from "@devdigest/shared";
 import messages from "../../../../../../messages/en/context.json";
 import { ProjectContextLibrary } from "./ProjectContextLibrary";
 
@@ -14,6 +14,50 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("groups published documents, shows their users and totals, and refreshes the library in place", async () => {
+  const docs = { path: "docs/guide.md", type: "Docs", used_by: [] };
+  const specs = { path: "specs/guide.md", type: "Specs", used_by: [{ id: "a1", name: "Architecture Reviewer" }] };
+  const initial: ProjectContextCatalog = {
+    revision: "first", can_edit: false, capped: false, documents: [docs, specs],
+    summary: { total_tokens: 14, counted_documents: 2, updated_at: "2026-12-06T12:00:00Z" },
+  };
+  const refreshed: ProjectContextCatalog = {
+    ...initial, revision: "second", documents: [specs, { ...specs, path: "specs/new.md", used_by: [] }],
+    summary: { total_tokens: 27, counted_documents: 2, updated_at: "2026-12-07T12:00:00Z" },
+  };
+  let attempts = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+    const endpoint = new URL(url);
+    if (endpoint.pathname.endsWith("/drafts")) return Response.json([]);
+    if (endpoint.pathname.endsWith("/reindex") && options?.method === "POST") {
+      if (++attempts === 1) return Response.json({ error: { message: "Catalog busy" } }, { status: 429 });
+      return Response.json(refreshed);
+    }
+    return Response.json(initial);
+  }));
+
+  renderLibrary();
+  const catalog = await screen.findByRole("region", { name: "Serializes as" });
+  expect(within(within(catalog).getByRole("list", { name: "Docs" })).getByText(docs.path)).toBeVisible();
+  const specGroup = within(catalog).getByRole("list", { name: "Specs" });
+  fireEvent.click(within(specGroup).getByText("Used by 1 agent"));
+  expect(within(specGroup).getByText("Architecture Reviewer")).toBeVisible();
+  expect(screen.getByText("2 documents")).toBeVisible();
+  expect(screen.getByText("Estimated 14 tokens")).toBeVisible();
+  expect(screen.getByText(/Last updated/)).toHaveAttribute("dateTime", initial.summary?.updated_at);
+
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "specs/" } });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh documents" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Catalog busy");
+  expect(screen.getByText("Estimated 14 tokens")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh documents" }));
+  expect(await screen.findByRole("button", { name: "specs/new.md" })).toBeVisible();
+  expect(screen.getByText("Published revision second")).toBeVisible();
+  expect(screen.getByText("Estimated 27 tokens")).toBeVisible();
+  expect(screen.getByText(/Last updated/)).toHaveAttribute("dateTime", refreshed.summary?.updated_at);
+  expect(screen.getByRole("searchbox")).toHaveValue("specs/");
 });
 
 it("previews only the selected published path and keeps edited Markdown after a stale draft save", async () => {
@@ -130,7 +174,7 @@ it("validates an upload destination and downloads the full draft under its desti
 function renderLibrary() {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <NextIntlClientProvider locale="en" messages={{ context: messages }}>
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ context: messages }}>
         <ProjectContextLibrary repoId="project" />
       </NextIntlClientProvider>
     </QueryClientProvider>,

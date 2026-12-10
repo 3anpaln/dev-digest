@@ -72,6 +72,10 @@ export interface StructuredRequest<T> {
   checkCancelled?: () => void;
   /** Check the locally serialized input before sending it to a provider. */
   checkInputBudget?: (input: string) => void;
+  /** Check the actual serialized HTTP body before dispatch. */
+  checkSerializedInput?: (body: string) => void;
+  /** Override transport retries independently of structured re-prompts. */
+  transportRetries?: number;
   /** Called immediately before a provider attempt is dispatched. */
   onAttemptDispatch?: () => void;
   /** Normalized USD for each dispatched model attempt, including retries. */

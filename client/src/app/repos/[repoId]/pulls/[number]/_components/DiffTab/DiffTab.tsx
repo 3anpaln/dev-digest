@@ -8,7 +8,7 @@ import { useSmartDiff } from "@/lib/hooks/core";
 import { SEVERITY_ORDER } from "@/lib/finding-severity";
 import { usePrComments, useCreatePrComment, useFindingAction } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
-import type { FindingRecord, PrFile, Severity, SmartDiffRole } from "@devdigest/shared";
+import type { BriefFocus, FindingRecord, PrFile, Severity, SmartDiffRole } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard/FindingCard";
 import styles from "./styles.module.css";
 
@@ -20,6 +20,10 @@ interface DiffTabProps {
   revision: string;
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  order?: (typeof orderModes)[number];
+  onOrderChange?: (mode: (typeof orderModes)[number]) => void;
+  target?: BriefFocus;
+  missingTarget?: boolean;
 }
 
 const orderModes = ["smartOrder", "originalOrder"] as const;
@@ -56,7 +60,7 @@ function FileSection({ label, count, open, onToggle, severityCounts, children }:
   );
 }
 
-function DiffGroup({ role, files, findingsByFile, getSeverityRank, viewerProps, open, onToggle }: {
+function DiffGroup({ role, files, findingsByFile, getSeverityRank, viewerProps, open, onToggle, target }: {
   role: SmartDiffRole;
   files: PrFile[];
   findingsByFile: ReadonlyMap<string, FindingRecord[]>;
@@ -64,10 +68,11 @@ function DiffGroup({ role, files, findingsByFile, getSeverityRank, viewerProps, 
   viewerProps: Pick<React.ComponentProps<typeof DiffViewer>, "commenting" | "renderFinding">;
   open: boolean;
   onToggle: () => void;
+  target?: BriefFocus;
 }) {
   const t = useTranslations("prReview.smartDiff");
   const [findingsOpen, setFindingsOpen] = React.useState(true);
-  const [otherFilesOpen, setOtherFilesOpen] = React.useState(false);
+  const [otherFilesOverride, setOtherFilesOpen] = React.useState<boolean>();
   const filesWithFindings: PrFile[] = [];
   const otherFiles: PrFile[] = [];
   const severityCounts = new Map<Severity, number>();
@@ -84,13 +89,14 @@ function DiffGroup({ role, files, findingsByFile, getSeverityRank, viewerProps, 
     }
   }
   filesWithFindings.sort((a, b) => getSeverityRank(a) - getSeverityRank(b));
+  const otherFilesOpen = otherFilesOverride ?? otherFiles.some(({ path }) => path === target?.file);
   const blockersOnly = role === "docs" || role === "boilerplate";
   const getDefaultFileOpen = (file: PrFile) => {
     if (getSeverityRank(file) === SEVERITY_ORDER.CRITICAL) return true;
     return blockersOnly ? false : undefined;
   };
   const groupLabel = t(`${role}Label`);
-  const diffProps = { ...viewerProps, findingsByFile, getDefaultFileOpen };
+  const diffProps = { ...viewerProps, findingsByFile, getDefaultFileOpen, target };
 
   return (
     <div role="group" aria-label={groupLabel} className={styles.group}>
@@ -107,7 +113,7 @@ function DiffGroup({ role, files, findingsByFile, getSeverityRank, viewerProps, 
             <DiffViewer files={filesWithFindings} {...diffProps} />
           </FileSection>
           {otherFiles.length > 0 && (
-            <FileSection label={t("otherFilesSection")} count={otherFiles.length} open={otherFilesOpen} onToggle={() => setOtherFilesOpen((value) => !value)}>
+            <FileSection label={t("otherFilesSection")} count={otherFiles.length} open={otherFilesOpen} onToggle={() => setOtherFilesOpen(!otherFilesOpen)}>
               <DiffViewer files={otherFiles} {...diffProps} />
             </FileSection>
           )}
@@ -117,12 +123,15 @@ function DiffGroup({ role, files, findingsByFile, getSeverityRank, viewerProps, 
   );
 }
 
-export function DiffTab({ prId, filesCount, files, findings, revision, canComment }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, findings, revision, canComment, order: controlledOrder, onOrderChange, target, missingTarget }: DiffTabProps) {
   const t = useTranslations("prReview.smartDiff");
+  const brief = useTranslations("brief");
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
   const findingAction = useFindingAction();
-  const [order, setOrder] = React.useState<(typeof orderModes)[number]>("smartOrder");
+  const [localOrder, setLocalOrder] = React.useState<(typeof orderModes)[number]>("smartOrder");
+  const order = controlledOrder ?? localOrder;
+  const setOrder = onOrderChange ?? setLocalOrder;
   const [groupOpenOverrides, setGroupOpenOverrides] = React.useState<Partial<Record<SmartDiffRole, boolean>>>({});
   const wantsSmartOrder = order === "smartOrder" && files.length > 0;
   const smartDiff = useSmartDiff(wantsSmartOrder ? prId : null, revision);
@@ -221,6 +230,8 @@ export function DiffTab({ prId, filesCount, files, findings, revision, canCommen
         )}
       </div>
       {wantsSmartOrder && !grouped && smartDiff.isFetching && <p role="status" className={styles.notice}>{t("loading")}</p>}
+      {(missingTarget || (target && !files.some(({ path }) => path === target.file))) &&
+        <p role="status" className={styles.notice}>{brief("fileMissing")}</p>}
       {groupError && (
         <div className={styles.notice}>
           <span role="status">{t("unavailable")}</span>
@@ -230,7 +241,8 @@ export function DiffTab({ prId, filesCount, files, findings, revision, canCommen
       {grouped ? (
         <div className={styles.groups}>
           {[...groups].filter(([, groupFiles]) => groupFiles.length > 0).map(([role, groupFiles]) => {
-            const open = groupOpenOverrides[role] ?? groupFiles.some((file) => findingsByFile.has(file.path));
+            const open = groupOpenOverrides[role] ??
+              groupFiles.some((file) => file.path === target?.file || findingsByFile.has(file.path));
 
             return (
               <DiffGroup
@@ -242,12 +254,14 @@ export function DiffTab({ prId, filesCount, files, findings, revision, canCommen
                 viewerProps={viewerProps}
                 open={open}
                 onToggle={() => setGroupOpenOverrides((previous) => ({ ...previous, [role]: !open }))}
+                target={target}
               />
             );
           })}
         </div>
       ) : (
-        <DiffViewer files={files} findingsByFile={findingsByFile} {...viewerProps} />
+        <DiffViewer files={files} findingsByFile={findingsByFile}
+          target={wantsSmartOrder && smartDiff.isFetching ? undefined : target} {...viewerProps} />
       )}
     </section>
   );

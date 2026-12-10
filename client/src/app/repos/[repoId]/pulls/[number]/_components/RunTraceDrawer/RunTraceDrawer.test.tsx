@@ -72,6 +72,7 @@ describe("A5 Run Trace drawer (smoke)", () => {
       ...TRACE,
       specs_read: [path],
       project_context: { revision: "base-sha", input_limit: null, advisory_threshold: null,
+        block_tokens: { tokens: 38, estimated: true },
         documents: [{ path, content, tokens: 24, estimated: false }] },
       prompt_assembly: { ...TRACE.prompt_assembly, specs: block },
     }} findings={[]} />);
@@ -79,6 +80,7 @@ describe("A5 Run Trace drawer (smoke)", () => {
     expect(screen.getByText("Unverified")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Prompt assembly" }));
     const expand = screen.getByRole("button", { name: "Project context — attached specs (untrusted)" });
+    expect(screen.getByText("Estimated 38 tokens")).toBeVisible();
     expect(expand).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(expand);
     expect(expand).toHaveAttribute("aria-expanded", "true");
@@ -87,6 +89,22 @@ describe("A5 Run Trace drawer (smoke)", () => {
     fireEvent.click(document.closest("summary")!);
     expect(document.closest("details")).toHaveAttribute("open");
     expect(document.closest("details")?.querySelector("pre")?.textContent).toBe(content);
+  });
+
+  it.each([true, false])("shows the captured block in an older trace (with token evidence: %s)", (hasEvidence) => {
+    const path = "specs/review.md";
+    const content = "# Rule";
+    renderWithIntl(<TraceBody trace={{
+      ...TRACE,
+      specs_read: [path],
+      ...(hasEvidence && { project_context: { revision: "base-sha", input_limit: null, advisory_threshold: null,
+        documents: [{ path, content, tokens: 2, estimated: false }] } }),
+      prompt_assembly: { ...TRACE.prompt_assembly, specs: `## Project context\n<untrusted source="${path}">\n${content}\n</untrusted>` },
+    }} findings={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Prompt assembly" }));
+    expect(screen.getByRole("button", { name: "Project context — attached specs (untrusted)" })).toBeVisible();
+    if (hasEvidence) expect(screen.getByText("2 tokens in document text")).toBeVisible();
+    else expect(screen.getByText(/Detail unavailable/)).toBeVisible();
   });
 
   it.each([

@@ -1,28 +1,24 @@
 "use client";
 
 import { SectionLabel } from "@devdigest/ui";
-import { BlastRadiusCard } from "./BlastRadiusCard";
-import styles from "./overview.module.css";
+import type { ComponentProps } from "react";
+import { PrBriefCard } from "./PrBriefCard";
 import { s } from "./styles";
 
-interface OverviewTabProps {
+interface OverviewTabProps extends ComponentProps<typeof PrBriefCard> {
   prBody: string | null | undefined;
-  prId: string;
-  revision: string;
-  repoId: string;
-  repoFullName: string | null;
 }
 
-export function OverviewTab({ prBody, ...blastProps }: OverviewTabProps) {
+export function OverviewTab({ prBody, ...briefProps }: OverviewTabProps) {
   return (
-    <div className={prBody ? styles.columns : undefined}>
+    <>
+      <PrBriefCard {...briefProps} />
       {prBody && (
         <section>
           <SectionLabel icon="MessageSquare">Description</SectionLabel>
           <div style={s.descriptionBox}>{prBody}</div>
         </section>
       )}
-      <BlastRadiusCard {...blastProps} />
-    </div>
+    </>
   );
 }

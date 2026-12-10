@@ -1,4 +1,5 @@
 import { serializeProjectContext } from '@devdigest/reviewer-core';
+import type { ProjectContextCatalog } from '@devdigest/shared';
 import { AppError, NotFoundError, ValidationError } from '../../platform/errors.js';
 import type { ProjectContextModelBudgets } from './model-budget.js';
 import { DOCUMENT_LIMIT, MAX_CONTEXT_BYTES, type DocumentPolicy, validRevision } from './policy.js';
@@ -41,12 +42,17 @@ export function projectContextProcessingBudget(paths: readonly string[], remedia
 }
 const CACHE_ENTRIES = 256;
 const CONCURRENT_ESTIMATES = 4;
+const CATALOG_SUMMARY_CACHE_ENTRIES = 32;
+const CONCURRENT_CATALOG_SCANS = 4;
+type CatalogSummary = NonNullable<ProjectContextCatalog['summary']>;
 
 export class ProjectContextService {
   private readonly blobs = new Map<string, { content: string; bytes: number }>();
   private readonly reading = new Map<string, Promise<DocumentRead>>();
   private cachedBytes = 0;
   private activeEstimates = 0;
+  private readonly catalogSummaries = new Map<string, CatalogSummary>();
+  private readonly catalogScans = new Map<string, Promise<CatalogSummary>>();
 
   constructor(
     private readonly store: ContextStore,
@@ -56,11 +62,79 @@ export class ProjectContextService {
     private readonly budgets: ProjectContextModelBudgets,
   ) {}
 
-  async catalog(scope: ProjectScope, actor: ProjectActor, pullId?: string) {
+  async catalog(scope: ProjectScope, actor: ProjectActor, pullId?: string, includeSummary = false) {
+    return this.loadCatalog(scope, actor, pullId, includeSummary, false);
+  }
+
+  async reindex(scope: ProjectScope, actor: ProjectActor) {
+    return this.loadCatalog(scope, actor, undefined, true, true);
+  }
+
+  private async loadCatalog(scope: ProjectScope, actor: ProjectActor, pullId: string | undefined,
+    includeSummary: boolean, refresh: boolean): Promise<ProjectContextCatalog> {
     const { project, canEdit } = await this.authorize(scope, actor);
     const revision = await this.revision(scope, project, pullId);
     const paths = await this.git.listPaths(project, revision).catch(() => { throw unavailableRevision(revision); });
-    return { revision, ...this.policy.discover(fullName(project), paths), can_edit: canEdit };
+    const catalog = { revision, ...this.policy.discover(fullName(project), paths), can_edit: canEdit };
+    if (!includeSummary) return catalog;
+
+    const [summary, attachments] = await Promise.all([
+      this.catalogSummary(scope, project, revision, catalog.documents.map(({ path }) => path), refresh),
+      this.store.agentAttachments(scope),
+    ]);
+    const agentsByPath = new Map(catalog.documents.map(({ path }) => [path, new Map<string, { id: string; name: string }>()]));
+    for (const { id, name, paths: attached } of attachments) {
+      const agent = { id, name };
+      for (const path of attached) agentsByPath.get(path)?.set(id, agent);
+    }
+    return {
+      ...catalog, summary,
+      documents: catalog.documents.map((document) => ({
+        ...document,
+        used_by: [...agentsByPath.get(document.path)!.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+      })),
+    };
+  }
+
+  private async catalogSummary(scope: ProjectScope, project: ProjectRepository, revision: string, paths: string[], refresh: boolean) {
+    const key = JSON.stringify([scope.workspaceId, scope.repoId, revision]);
+    const active = this.catalogScans.get(key);
+    if (active) return active;
+    const cached = this.catalogSummaries.get(key);
+    if (cached && !refresh) return cached;
+    if (this.catalogScans.size >= CONCURRENT_CATALOG_SCANS) {
+      throw new AppError('project_context_catalog_busy', 'Project Context is scanning other catalogs. Try again in a moment.', 429);
+    }
+    const scan = this.countCatalog(scope, project, revision, paths).then((summary) => {
+      this.catalogSummaries.delete(key);
+      if (this.catalogSummaries.size >= CATALOG_SUMMARY_CACHE_ENTRIES) {
+        this.catalogSummaries.delete(this.catalogSummaries.keys().next().value!);
+      }
+      this.catalogSummaries.set(key, summary);
+      return summary;
+    }).finally(() => this.catalogScans.delete(key));
+    this.catalogScans.set(key, scan);
+    return scan;
+  }
+
+  private async countCatalog(scope: ProjectScope, project: ProjectRepository, revision: string, paths: string[]): Promise<CatalogSummary> {
+    let totalTokens = 0;
+    let countedDocuments = 0;
+    let bytes = 0;
+    for (let start = 0; start < paths.length && bytes < MAX_CONTEXT_BYTES; start += 12) {
+      const reads = await Promise.all(paths.slice(start, start + 12).map(async (path) => ({
+        path, result: await this.findBlob(scope, project, revision, path),
+      })));
+      for (const { path, result } of reads) {
+        if (result.status !== 'found') continue;
+        bytes += Buffer.byteLength(result.content, 'utf8');
+        if (bytes > MAX_CONTEXT_BYTES) break;
+        const [document] = serializeProjectContext([{ path, content: result.content }]).documents;
+        totalTokens += this.countTokens(undefined, document!.content).tokens;
+        countedDocuments++;
+      }
+    }
+    return { total_tokens: totalTokens, counted_documents: countedDocuments, updated_at: new Date().toISOString() };
   }
 
   async preview(scope: ProjectScope, actor: ProjectActor, path: string, model?: string, pullId?: string) {

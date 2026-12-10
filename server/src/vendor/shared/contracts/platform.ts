@@ -187,6 +187,8 @@ export const PrListItem = PrMeta.extend({
 export type PrListItem = z.infer<typeof PrListItem>;
 
 export const PrFile = z.object({
+  status: z.enum(['added', 'modified', 'removed', 'renamed', 'copied', 'changed', 'unchanged']).nullish(),
+  blob: z.object({ owner: z.string(), repo: z.string(), revision: z.string() }).nullish(),
   path: z.string(),
   additions: z.number().int(),
   deletions: z.number().int(),
@@ -211,6 +213,7 @@ export const IssueMeta = z.object({
 export type IssueMeta = z.infer<typeof IssueMeta>;
 
 export const PrDetail = PrMeta.extend({
+  file_snapshot_verified: z.boolean().optional(),
   body: z.string().nullish(),
   files: z.array(PrFile),
   commits: z.array(PrCommit),

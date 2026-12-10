@@ -22,7 +22,7 @@ import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun, p
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
-import type { FindingRecord } from "@devdigest/shared";
+import type { BriefFocus, FindingRecord } from "@devdigest/shared";
 
 export default function PRDetailPage() {
   const params = useParams<{ repoId: string; number: string }>();
@@ -36,7 +36,17 @@ export default function PRDetailPage() {
   const { data: pulls, isLoading: pullsLoading } = usePulls(repoId);
   const listedPull = pulls?.find((p) => p.number === Number(number));
   const prId = listedPull?.id ?? null;
-  const { data: pr, isLoading: detailLoading, isError, error, refetch } = usePullDetail(prId);
+  const { data: pr, isLoading: detailLoading, isFetching: detailFetching, isError, error, refetch } = usePullDetail(prId);
+  const [order, setOrder] = React.useState<{ prId: string | null; mode: "smartOrder" | "originalOrder" }>();
+  const [navigation, setNavigation] = React.useState<{
+    prId: string; base: string | null | undefined; head: string; target: BriefFocus;
+  }>();
+  const listedRevision = [listedPull?.base_sha, listedPull?.head_sha, listedPull?.updated_at].join(":");
+  const previousListRevision = React.useRef(listedRevision);
+  React.useEffect(() => {
+    if (previousListRevision.current !== listedRevision && prId) void refetch({ cancelRefetch: false });
+    previousListRevision.current = listedRevision;
+  }, [listedRevision, prId, refetch]);
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
   const { data: reviews, refetch: refetchReviews } = usePrReviews(prId);
@@ -67,7 +77,10 @@ export default function PRDetailPage() {
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  const setTab = (t: string) => {
+    setNavigation(undefined);
+    setParam("tab", t);
+  };
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -123,6 +136,9 @@ export default function PRDetailPage() {
     );
   }
 
+  const target = navigation && navigation.prId === prId &&
+    navigation.base === pr.base_sha && navigation.head === pr.head_sha ? navigation.target : undefined;
+
   return (
     <AppShell crumb={crumb}>
       <PrDetailHeader
@@ -137,11 +153,24 @@ export default function PRDetailPage() {
       />
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
-        {prId && (tab === "overview" || tab === "findings") && (
+        {prId && tab === "findings" && (
           <IntentCard key={`intent:${prId}`} prId={prId} reviewRunning={reviewRunning} revision={revision} />
         )}
         {prId && tab === "overview" && (
-          <OverviewTab key={`overview:${prId}`} prBody={pr.body} prId={prId} revision={revision} repoId={repoId} repoFullName={repoFullName} />
+          <OverviewTab
+            key={`overview:${prId}`}
+            prBody={pr.body}
+            prId={prId}
+            revision={{ base_sha: pr.base_sha ?? null, head_sha: pr.head_sha }}
+            detailConfirmed={!detailFetching && previousListRevision.current === listedRevision}
+            filesCurrent={pr.file_snapshot_verified !== false}
+            repoId={repoId}
+            repoFullName={repoFullName}
+            onFocus={(focus) => {
+              setNavigation({ prId, base: pr.base_sha, head: pr.head_sha, target: focus });
+              setParam("tab", "diff");
+            }}
+          />
         )}
 
         {tab === "findings" && (
@@ -177,8 +206,16 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             findings={allFindings}
-            revision={[pr.head_sha, pr.updated_at].join(":")}
+            revision={[pr.base_sha, pr.head_sha, pr.updated_at].join(":")}
             canComment={pr.status === "open"}
+            order={order?.prId === prId ? order.mode : "smartOrder"}
+            onOrderChange={(mode) => {
+              setOrder({ prId, mode });
+              setNavigation(undefined);
+            }}
+            target={target}
+            missingTarget={!!navigation && navigation.prId === prId && !target &&
+              !pr.files.some((file) => file.path === navigation.target.file)}
           />
         )}
       </div>

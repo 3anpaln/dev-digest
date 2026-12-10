@@ -7,6 +7,14 @@
 
 [PR detail page](../src/app/repos/[repoId]/pulls/[number]/page.tsx) · [Browser journey](../../e2e/specs/02-repo-pulls-detail.flow.json)
 
+## PR Brief on Overview
+
+Select **Generate brief** to summarize the change, see its risk areas, and get an ordered list of review starting points. The card shows which saved Intent and Blast radius evidence was available and names the reviewer agents whose Project Context excerpts contributed. The PR description stays visible on Overview. **Agent runs** keeps its separate Intent evaluation.
+
+Overview restores the last saved brief and shows progress when generation is still running. Use **Refresh brief** to regenerate from current evidence and model settings. The saved result stays visible during refresh and after a failed attempt. If the base or head revision changes, the card marks the result outdated and disables its review-focus controls.
+
+Select a **Review focus** item to open **Files changed** in the selected Smart or Original order. Studio expands the file and focuses the matching diff line. If that line is unavailable, Studio focuses the file header.
+
 ## Severity counters and filtering
 
 The [finding icons and previews spec](../../specs/pr-finding-previews.md) covers the Pull Requests list and the Agent runs timeline.

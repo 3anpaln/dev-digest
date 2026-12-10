@@ -1,0 +1,58 @@
+.card {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.header h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.summary { line-height: 1.6; }
+.muted, .status, .notice { color: var(--text-secondary); font-size: 13px; }
+.status:empty { position: absolute; }
+
+.block {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.block h3 { font-size: 14px; font-weight: 650; }
+.block h4 { font-size: 13px; }
+.entries, .references { list-style: none; padding: 0; }
+.entries, .focusList, .attribution { display: grid; gap: 8px; margin: 0; }
+.focusList { padding-inline-start: 22px; }
+.references { display: flex; flex-wrap: wrap; column-gap: 12px; }
+.textButton {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.textButton:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.attribution dt { font-weight: 600; }
+.attribution dd { margin: 0; color: var(--text-muted); }

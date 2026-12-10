@@ -15,6 +15,7 @@ import { api, ApiError, apiFetch } from "../api";
 
 const contextKey = (repoId: string) => ["project-context", repoId] as const;
 const endpoint = (repoId: string) => `/repos/${encodeURIComponent(repoId)}/context`;
+const libraryKey = (repoId: string) => [...contextKey(repoId), "catalog", "library"] as const;
 
 export function invalidateProjectContextEstimates(cache: QueryClient) {
   return cache.invalidateQueries({ predicate: ({ queryKey }) =>
@@ -35,6 +36,25 @@ export function useProjectContextCatalog(repoId: string, pullId?: string) {
     queryKey: [...contextKey(repoId), "catalog", pullId],
     queryFn: ({ signal }) => apiFetch<ProjectContextCatalog>(withQuery(endpoint(repoId), { pullId }), { signal }),
     staleTime: 0,
+  });
+}
+
+export function useProjectContextLibrary(repoId: string) {
+  return useQuery({
+    queryKey: libraryKey(repoId),
+    queryFn: ({ signal }) => apiFetch<ProjectContextCatalog>(`${endpoint(repoId)}?view=library`, { signal }),
+  });
+}
+
+export function useReindexProjectContext(repoId: string) {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<ProjectContextCatalog>(`${endpoint(repoId)}/reindex`),
+    onSuccess: async (data) => {
+      await cache.cancelQueries({ queryKey: libraryKey(repoId) });
+      cache.setQueryData(libraryKey(repoId), data);
+      void cache.invalidateQueries({ queryKey: [...contextKey(repoId), "catalog", undefined], exact: true });
+    },
   });
 }
 
@@ -90,6 +110,7 @@ export function useSaveProjectContextSelection(repoId: string, type: ProjectCont
     mutationFn: (paths: string[]) => api.put<ProjectContextSelection>(selectionUrl(repoId, type, id), { paths }),
     onSuccess: (data) => {
       cache.setQueryData(selectionKey(repoId, type, id), data);
+      void cache.invalidateQueries({ queryKey: libraryKey(repoId) });
       if (type === "skill") void cache.invalidateQueries({ queryKey: [...contextKey(repoId), "estimate"] });
     },
   });

@@ -20,7 +20,9 @@ const miniBtnStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
-export function PromptBlock({ label, text, color, children }: { label: string; text: string; color: string; children?: React.ReactNode }) {
+export function PromptBlock({ label, text, color, metadata, children }: {
+  label: string; text: string; color: string; metadata?: string; children?: React.ReactNode;
+}) {
   const t = useTranslations("runs");
   const [open, setOpen] = React.useState(false);
   const [full, setFull] = React.useState(false);
@@ -39,6 +41,7 @@ export function PromptBlock({ label, text, color, children }: { label: string; t
           <span style={s.promptLabel}>{label}</span>
           <span aria-hidden="true" style={s.promptToggle}>{open ? t("trace.collapse") : t("trace.expand")}</span>
         </button>
+        {metadata && <span style={s.promptToggle}>{metadata}</span>}
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button
             type="button"

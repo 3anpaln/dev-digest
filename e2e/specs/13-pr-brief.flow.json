@@ -1,0 +1,157 @@
+{
+  "name": "Restore a PR Brief and follow review focus with the keyboard",
+  "steps": [
+    {
+      "cmd": [
+        "open",
+        "{BASE}/"
+      ],
+      "label": "Open the seeded workspace"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Add rate limiting to public API endpoints"
+      ],
+      "label": "Wait for the seeded PR"
+    },
+    {
+      "cmd": [
+        "find",
+        "text",
+        "Add rate limiting to public API endpoints",
+        "click"
+      ],
+      "label": "Open the seeded PR"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "/pulls/482"
+      ],
+      "label": "Open PR Overview"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Add a rate limiter for unauthenticated requests."
+      ],
+      "label": "Read the saved brief"
+    },
+    {
+      "cmd": [
+        "reload"
+      ],
+      "label": "Reload Overview"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Add a rate limiter for unauthenticated requests."
+      ],
+      "label": "Restore the saved brief"
+    },
+    {
+      "cmd": [
+        "focus",
+        "ol > li:first-child > button:has(> code)"
+      ],
+      "label": "Focus the review starting point"
+    },
+    {
+      "cmd": [
+        "press",
+        "Enter"
+      ],
+      "label": "Open the Smart Diff target from the keyboard"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "tab=diff"
+      ],
+      "label": "Show Files changed"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--fn",
+        "(() => { const line = document.activeElement; const rect = line.getBoundingClientRect(); return line.textContent.includes('return applyRateLimit();') && rect.top >= 0 && rect.bottom <= window.innerHeight; })()"
+      ],
+      "label": "Verify the target line has focus and scrolled into the viewport"
+    },
+    {
+      "cmd": [
+        "find",
+        "role",
+        "button",
+        "click",
+        "--name",
+        "Original order"
+      ],
+      "label": "Select Original order"
+    },
+    {
+      "cmd": [
+        "find",
+        "role",
+        "button",
+        "click",
+        "--name",
+        "Overview"
+      ],
+      "label": "Return to Overview"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--fn",
+        "Array.from(document.querySelectorAll('ol button')).some(button => button.textContent === 'src/api/users.ts:45')"
+      ],
+      "label": "Wait for the restored review focus controls"
+    },
+    {
+      "cmd": [
+        "focus",
+        "ol > li:nth-child(2) > button:has(> code)"
+      ],
+      "label": "Focus a file whose saved line cannot render"
+    },
+    {
+      "cmd": [
+        "press",
+        "Enter"
+      ],
+      "label": "Open the file fallback from the keyboard"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "tab=diff"
+      ],
+      "label": "Return to Files changed"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--fn",
+        "document.activeElement?.tagName === 'BUTTON' && document.activeElement.textContent.includes('src/api/users.ts') && document.activeElement.getAttribute('aria-expanded') === 'true'"
+      ],
+      "label": "Verify focus falls back to the expanded file header"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--fn",
+        "Array.from(document.querySelectorAll('button[aria-pressed=true]')).some(x => x.textContent === 'Original order')"
+      ],
+      "label": "Verify Original order was preserved"
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import blast from "../../../../../../../../messages/en/blast.json";
-import { OverviewTab } from "./OverviewTab";
+import { BlastRadiusCard } from "./BlastRadiusCard";
 
 const indexedSha = "a".repeat(40);
 const prHeadSha = "b".repeat(40);
@@ -59,7 +59,7 @@ function renderOverview() {
   return render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={{ blast }}>
-        <OverviewTab prBody={null} prId="pr-id" revision={prHeadSha} repoId="repo-id" repoFullName="acme/payments-api" />
+        <BlastRadiusCard prId="pr-id" revision={prHeadSha} repoId="repo-id" repoFullName="acme/payments-api" />
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );

@@ -13,11 +13,11 @@ import { toJsonSchema, parseWithRepair, structuredInputText } from './structured
 /** An SDK transport retry means the prior attempt's charge is unknown. */
 export class ReviewOpenAIClient extends OpenAI {
   override buildRequest(
-    options: Parameters<OpenAI['buildRequest']>[0] & { beforeAttempt?: (retryCount?: number) => void },
+    options: Parameters<OpenAI['buildRequest']>[0] & { beforeAttempt?: (retryCount: number | undefined, body: unknown) => void },
     props?: { retryCount?: number },
   ) {
     const request = super.buildRequest(options, props);
-    options.beforeAttempt?.(props?.retryCount);
+    options.beforeAttempt?.(props?.retryCount, request.req.body);
     return request;
   }
 }
@@ -98,7 +98,9 @@ export class OpenRouterProvider implements LLMProvider {
     );
     const options = {
       timeout: req.timeoutMs ?? this.client.timeout,
-      beforeAttempt: (retryCount?: number) => costs.beforeAttempt(retryCount, () => {
+      maxRetries: req.transportRetries,
+      beforeAttempt: (retryCount: number | undefined, body: unknown) => costs.beforeAttempt(retryCount, () => {
+        if (req.checkSerializedInput) req.checkSerializedInput(typeof body === 'string' ? body : '');
         req.checkInputBudget?.(structuredInputText(prompt.messages, prompt.response_format));
       }),
     };
@@ -138,6 +140,7 @@ export class OpenRouterProvider implements LLMProvider {
         truncated ? 'output_limit' : parsed.ok ? 'succeeded' : 'invalid_output',
         res.usage?.prompt_tokens, res.usage?.completion_tokens,
       );
+      if (req.rejectTruncated && truncated) throw new Error('Structured output exceeded its token limit');
       if (parsed.ok) {
         return {
           data: parsed.data,

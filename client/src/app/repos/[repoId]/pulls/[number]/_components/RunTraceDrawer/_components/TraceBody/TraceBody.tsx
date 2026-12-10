@@ -22,6 +22,19 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
   const format = useFormatter();
   const stats = trace.stats;
   const projectContext = trace.project_context;
+  const specs = trace.prompt_assembly.specs;
+  const hasAttachedSpecs = projectContext != null || (
+    trace.specs_read.length > 0 && specs?.startsWith('## Project context\n<untrusted source="') === true
+  );
+  let contextTokens: string | undefined;
+  if (projectContext?.block_tokens) {
+    const { tokens, estimated } = projectContext.block_tokens;
+    contextTokens = t(estimated ? "trace.context.estimatedTokens" : "trace.context.tokens", { count: tokens });
+  } else if (projectContext?.documents.length) {
+    const count = projectContext.documents.reduce((total, document) => total + document.tokens, 0);
+    const estimated = projectContext.documents.some((document) => document.estimated);
+    contextTokens = t(estimated ? "trace.context.estimatedDocumentTextTokens" : "trace.context.documentTextTokens", { count });
+  }
   const errors = trace.log.filter((line) => line.kind === "error");
   const cost = stats.cost_usd;
   let costLabel = "—";
@@ -115,9 +128,9 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
         {trace.prompt_assembly.repo_map != null && (
           <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
         )}
-        {projectContext && trace.prompt_assembly.specs != null ? (
-          <PromptBlock label={t("trace.prompt.projectContext")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs}>
-            <ol aria-label={t("trace.context.documents")} style={{ margin: 0, padding: "8px 14px", listStyle: "none" }}>
+        {hasAttachedSpecs && specs != null ? (
+          <PromptBlock label={t("trace.prompt.projectContext")} text={specs} color={PROMPT_COLORS.specs} metadata={contextTokens}>
+            {projectContext && <ol aria-label={t("trace.context.documents")} style={{ margin: 0, padding: "8px 14px", listStyle: "none" }}>
               {projectContext.documents.map(({ path, tokens, estimated, content }) => (
                 <li key={path}>
                   <details>
@@ -128,10 +141,10 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
                   </details>
                 </li>
               ))}
-            </ol>
+            </ol>}
           </PromptBlock>
-        ) : trace.prompt_assembly.specs != null && (
-          <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} />
+        ) : specs != null && (
+          <PromptBlock label={t("trace.prompt.specs")} text={specs} color={PROMPT_COLORS.specs} />
         )}
         {trace.prompt_assembly.callers != null && (
           <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} />

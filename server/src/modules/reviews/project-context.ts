@@ -66,6 +66,7 @@ export async function resolveReviewContext(reader: ContextReader, input: {
   const included = serializeProjectContext(documents);
   const evidence: ProjectContextEvidence = {
     revision,
+    block_tokens: reader.countTokens(model, included.block ?? ''),
     documents: included.documents.map((document) => ({ ...document, ...reader.countTokens(model, document.content) })),
     input_limit: inputLimit,
     advisory_threshold: advisoryThreshold,

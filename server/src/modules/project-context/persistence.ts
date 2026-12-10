@@ -70,6 +70,21 @@ export class ProjectContextPersistence implements ContextStore {
     }
   }
 
+  agentAttachments({ workspaceId, repoId }: ProjectScope) {
+    const direct = this.db.select({ id: agents.id, name: agents.name, paths: projectAgentContext.paths })
+      .from(projectAgentContext)
+      .innerJoin(agents, and(eq(agents.id, projectAgentContext.agentId), eq(agents.workspaceId, workspaceId)))
+      .where(and(eq(projectAgentContext.workspaceId, workspaceId), eq(projectAgentContext.repoId, repoId)));
+    const inherited = this.db.select({ id: agents.id, name: agents.name, paths: projectSkillContext.paths })
+      .from(projectSkillContext)
+      .innerJoin(skills, eq(skills.id, projectSkillContext.skillId))
+      .innerJoin(agentSkills, eq(agentSkills.skillId, skills.id))
+      .innerJoin(agents, and(eq(agents.id, agentSkills.agentId), eq(agents.workspaceId, workspaceId)))
+      .where(and(eq(projectSkillContext.workspaceId, workspaceId), eq(projectSkillContext.repoId, repoId),
+        eq(skills.enabled, true), visibleSkills(workspaceId)));
+    return direct.unionAll(inherited);
+  }
+
   async listDrafts(scope: ProjectScope, authorId: string) {
     return this.db.select().from(projectContextDrafts).where(this.draftScope(scope, authorId)).orderBy(asc(projectContextDrafts.path));
   }

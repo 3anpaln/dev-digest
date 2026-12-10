@@ -22,6 +22,8 @@ export async function savePullSnapshot(
         status: detail.status,
       } : {}),
       ...(detail.base_sha ? { baseSha: detail.base_sha } : {}),
+      snapshotBaseSha: detail.file_snapshot_verified !== false ? detail.base_sha ?? null : null,
+      snapshotHeadSha: detail.file_snapshot_verified !== false ? detail.head_sha : null,
       body: detail.body ?? null,
       additions: detail.additions,
       deletions: detail.deletions,
@@ -45,6 +47,10 @@ export async function savePullSnapshot(
         additions: file.additions,
         deletions: file.deletions,
         patch: file.patch ?? null,
+        status: file.status ?? null,
+        blobOwner: file.blob?.owner ?? null,
+        blobRepo: file.blob?.repo ?? null,
+        blobRevision: file.blob?.revision ?? null,
       })));
     }
 
@@ -79,6 +85,7 @@ export async function readPullSnapshot(db: Db, workspaceId: string, prId: string
       base: pr.base,
       base_sha: pr.baseSha,
       head_sha: pr.headSha,
+      file_snapshot_verified: !!pr.baseSha && pr.baseSha === pr.snapshotBaseSha && pr.headSha === pr.snapshotHeadSha,
       additions: pr.additions,
       deletions: pr.deletions,
       files_count: pr.filesCount,

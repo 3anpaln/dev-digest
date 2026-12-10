@@ -70,8 +70,8 @@ export class OpenAIProvider implements LLMProvider {
   readonly id = 'openai' as const;
   private client: ReviewOpenAIClient;
 
-  constructor(apiKey: string) {
-    this.client = new ReviewOpenAIClient({ apiKey });
+  constructor(apiKey: string, fetch?: NonNullable<ConstructorParameters<typeof ReviewOpenAIClient>[0]>['fetch']) {
+    this.client = new ReviewOpenAIClient({ apiKey, fetch });
   }
 
   async listModels(): Promise<ModelInfo[]> {
@@ -119,7 +119,9 @@ export class OpenAIProvider implements LLMProvider {
     );
     const options = {
       timeout: req.timeoutMs ?? DEFAULT_TIMEOUT,
-      beforeAttempt: (retryCount?: number) => costs.beforeAttempt(retryCount, () => {
+      maxRetries: req.transportRetries,
+      beforeAttempt: (retryCount: number | undefined, body: unknown) => costs.beforeAttempt(retryCount, () => {
+        if (req.checkSerializedInput) req.checkSerializedInput(typeof body === 'string' ? body : '');
         req.checkInputBudget?.(structuredInputText(prompt.messages, prompt.response_format));
       }),
     };
@@ -134,7 +136,7 @@ export class OpenAIProvider implements LLMProvider {
           }, options),
           options.timeout,
         ).catch(costs.failed),
-        { onRetry: () => costs.retry('transport') },
+        { retries: req.transportRetries, onRetry: () => costs.retry('transport') },
       );
       lastRaw = res.choices?.[0]?.message?.content ?? '';
       tokensIn += res.usage?.prompt_tokens ?? 0;

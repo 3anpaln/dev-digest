@@ -134,10 +134,64 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+export const BriefPath = z.string().min(1).max(4096).refine((path) =>
+  !/^[a-z][a-z0-9+.-]*:|[\\\x00-\x1f\x7f]/i.test(path) &&
+  path.split('/').every((segment) => segment && segment !== '.' && segment !== '..'));
+
+export const BriefRevision = z.object({
+  base_sha: z.string().min(1).nullable(),
+  head_sha: z.string().min(1),
+});
+export type BriefRevision = z.infer<typeof BriefRevision>;
+
+export const BriefFocus = z.object({
+  file: BriefPath,
+  line: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500),
+  side: z.enum(['LEFT', 'RIGHT']),
+});
+export type BriefFocus = z.infer<typeof BriefFocus>;
+
+const BlobTarget = z.object({
+  owner: z.string().regex(/^[\w-]+$/),
+  repo: z.string().regex(/^(?!\.{1,2}$)[\w.-]+$/),
+  revision: z.string().regex(/^(?:[a-f\d]{40}|[a-f\d]{64})$/i),
+});
+
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
-  risks: Risks,
+  base_sha: z.string().min(1),
+  head_sha: z.string().min(1),
+  summary: z.string().trim().min(1).max(800),
+  review_focus: z.array(BriefFocus).max(12),
+  intent: Intent.nullable(),
+  blast: BlastRadiusResponse.nullable(),
+  risks: Risks.extend({ risks: z.array(Risk.extend({ file_refs: z.array(BriefPath).min(1) })).max(12) }),
   history: PrHistory,
+  evidence: z.object({
+    intent: z.enum(['available', 'partial', 'missing']),
+    blast: z.enum(['available', 'partial', 'missing']),
+    files: z.enum(['available', 'partial']),
+    description: z.enum(['available', 'partial']),
+    attachments: z.enum(['available', 'partial', 'missing']),
+  }),
+  risk_targets: z.array(BlobTarget.extend({ file: BriefPath })),
+  attribution: z.array(z.object({
+    type: z.string().min(1),
+    agents: z.array(z.object({ id: z.string().uuid(), name: z.string().min(1) })),
+  })),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+export const BriefFailure = z.enum(['revision_changed', 'model_unavailable', 'input_limit', 'generation_failed']);
+export type BriefFailure = z.infer<typeof BriefFailure>;
+export const BriefGeneration = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('idle') }),
+  z.object({ status: z.literal('pending') }),
+  z.object({ status: z.literal('failed'), error: BriefFailure }),
+]);
+export const PrBriefResponse = z.object({
+  revision: BriefRevision,
+  brief: PrBrief.nullable(),
+  generation: BriefGeneration,
+});
+export type PrBriefResponse = z.infer<typeof PrBriefResponse>;

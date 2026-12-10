@@ -92,25 +92,36 @@ export function BlastRadiusCard({ prId, revision, repoId, repoFullName }: {
   repoId: string;
   repoFullName: string | null;
 }) {
+  const { data, isLoading, isError, refetch } = useBlastRadius(prId, revision);
+  const reason = data?.degraded ? data.reason ?? "no_data" : null;
+  const canResync = reason === "index_partial" || reason === "index_failed" || reason === "no_data";
+  const { start, busy, phase } = useRepoResync(repoId, canResync, refetch);
+  return <BlastRadiusView data={data} repoFullName={repoFullName} live={{ isLoading, isError, refetch, start, busy, phase, canResync }} />;
+}
+
+export function BlastRadiusView({ data, repoFullName, title, live }: {
+  data?: BlastRadiusResponse;
+  repoFullName: string | null;
+  title?: string;
+  live?: Pick<ReturnType<typeof useBlastRadius>, "isLoading" | "isError" | "refetch"> &
+    ReturnType<typeof useRepoResync> & { canResync: boolean };
+}) {
   const t = useTranslations("blast");
   const titleId = useId();
   const content = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<"tree" | "graph">("tree");
   const [showWithoutCallers, setShowWithoutCallers] = useState(false);
-  const { data, isLoading, isError, refetch } = useBlastRadius(prId, revision);
   const impacts = data?.downstream ?? [];
   const withCallers = impacts.filter(({ callers }) => callers.length > 0);
   const withoutCallersCount = impacts.length - withCallers.length;
   const visibleImpacts = showWithoutCallers ? impacts : withCallers;
   const reason = data?.degraded ? data.reason ?? "no_data" : null;
-  const canResync = reason === "index_partial" || reason === "index_failed" || reason === "no_data";
-  const { start, busy, phase } = useRepoResync(repoId, canResync, refetch);
 
   return (
     <section className={styles.card} aria-labelledby={titleId}>
       <header className={styles.heading}>
         <span className={styles.headingIcon}><Icon.Workflow size={18} aria-hidden="true" /></span>
-        <h2 id={titleId}>{t("title")}</h2>
+        {title ? <h3 id={titleId}>{title}</h3> : <h2 id={titleId}>{t("title")}</h2>}
       </header>
 
       {data && (
@@ -146,28 +157,28 @@ export function BlastRadiusCard({ prId, revision, repoId, repoFullName }: {
       )}
 
       <div ref={content} className={styles.content} role="region" aria-label={t("details")} tabIndex={data ? 0 : undefined}>
-        {isLoading && <p className={styles.muted} role="status">{t("loading")}</p>}
-        {isError && (
+        {live?.isLoading && <p className={styles.muted} role="status">{t("loading")}</p>}
+        {live?.isError && (
           <div className={styles.notice} role="alert">
             <span>{t("error")}</span>
-            <Button size="sm" type="button" onClick={() => void refetch()}>{t("retry")}</Button>
+            <Button size="sm" type="button" onClick={() => void live.refetch()}>{t("retry")}</Button>
           </div>
         )}
         {data && (
           <>
-            {(reason || busy) && (
+            {(reason || live?.busy) && (
               <div className={styles.notice}>
                 {reason && <span role="status"><Icon.AlertTriangle size={16} aria-hidden="true" />{t(`index.${reason}`)}</span>}
-                {(canResync || busy) && (
-                  <Button size="sm" type="button" icon="RefreshCw" disabled={busy} onClick={() => void start()}>
+                {live && (live.canResync || live.busy) && (
+                  <Button size="sm" type="button" icon="RefreshCw" disabled={live.busy} onClick={() => void live.start()}>
                     {t("resync.action")}
                   </Button>
                 )}
               </div>
             )}
-            {phase && <p className={styles.muted} role={phase === "failed" ? "alert" : "status"}>{t(`resync.${phase}`)}</p>}
+            {live?.phase && <p className={styles.muted} role={live.phase === "failed" ? "alert" : "status"}>{t(`resync.${live.phase}`)}</p>}
             {!data.pr_files_complete && <p className={styles.notice} role="status">{t("incompleteFiles")}</p>}
-            {view === "tree" && !reason && data.pr_files_complete && data.counts.callers === 0 && (
+            {view === "tree" && ((!reason && data.pr_files_complete) || !live) && data.counts.callers === 0 && (
               <p className={styles.muted} role="status">{t("noDownstream")}</p>
             )}
             {visibleImpacts.length > 0 && (

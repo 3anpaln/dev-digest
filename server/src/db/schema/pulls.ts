@@ -19,6 +19,8 @@ export const pullRequests = pgTable(
     base: text('base').notNull(),
     baseSha: text('base_sha'),
     headSha: text('head_sha').notNull(),
+    snapshotBaseSha: text('snapshot_base_sha'),
+    snapshotHeadSha: text('snapshot_head_sha'),
     lastReviewedSha: text('last_reviewed_sha'),
     additions: integer('additions').notNull().default(0),
     deletions: integer('deletions').notNull().default(0),
@@ -43,6 +45,10 @@ export const prFiles = pgTable('pr_files', {
   additions: integer('additions').notNull().default(0),
   deletions: integer('deletions').notNull().default(0),
   patch: text('patch'),
+  status: text('status'),
+  blobOwner: text('blob_owner'),
+  blobRepo: text('blob_repo'),
+  blobRevision: text('blob_revision'),
 });
 
 export const prCommits = pgTable('pr_commits', {
