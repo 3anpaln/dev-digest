@@ -240,9 +240,22 @@ The [Evals workflow](../.github/workflows/evals.yml) runs on pull requests that 
 run selects all suites.
 
 Set the repository Actions secret `OPENROUTER_API_KEY`. Skill evals and their judge
-use `deepseek/deepseek-chat`. Agent and workflow runs use `anthropic/claude-haiku-4.5`
-and connect directly to OpenRouter through the Claude Agent SDK. GitHub withholds
-the secret from fork pull requests under the default settings.
+use `deepseek/deepseek-chat`. Agent and workflow runs use `anthropic/claude-haiku-4.5`.
+Tool-using cases connect through the Claude Agent SDK. GitHub withholds the secret
+from fork pull requests under the default settings.
+
+The run summary lists each selected suite and its OpenRouter request ceiling before
+any inference starts. Jobs get separate limits that add up to at most 10 automatic
+requests per PR update. Jobs that need more wait in the `evals-approved` environment.
+Review the limits in the run summary, then use **Review deployments** to approve them.
+Manual runs and reruns also wait for approval. The request counter includes retries
+and subagent requests and stops forwarding as soon as a job reaches its limit.
+
+For another repository, configure `evals-approved` with a required reviewer and set
+its environment variable `EVAL_BUDGET_APPROVAL` to `enabled`. Keep the repo-level
+OpenRouter secret available to the capped automatic jobs. Each CI suite pairs its
+`*.eval.ts` file with a `*.cases.ts` file that exports its cases. Import fixture helpers
+directly from `src/artifacts/fixture.ts` so the planner can read cases outside Vitest.
 
 Skill and agent failures fail the CI run. The workflow job is allowed to fail.
 GitHub enforces merge gates through branch protection or rulesets. A required job

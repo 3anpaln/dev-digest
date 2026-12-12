@@ -28,7 +28,7 @@ export function skillTask(prompt: string, skillName: string, opts: RunOptions = 
  *
  * Tool-dependent cases use the agent's declared tools and the repository checkout in both
  * candidate and baseline runs. A case that supplies its own inputs may opt into a response-only
- * Codex run using the same agent definition and rubric.
+ * run using the same agent definition and rubric.
  */
 export function agentTask(
   prompt: string,
@@ -36,7 +36,7 @@ export function agentTask(
   { responseOnly, ...opts }: RunOptions & { responseOnly?: boolean } = {},
 ) {
   const systemPrompt = IS_BASELINE ? undefined : agentContent(agentName);
-  if (EVAL_BACKEND === "codex" && responseOnly) {
+  if (responseOnly && (EVAL_BACKEND === "codex" || EVAL_BACKEND === "openrouter")) {
     return runContent(prompt, { ...opts, systemPrompt });
   }
   const allowedTools = agentTools(agentName);

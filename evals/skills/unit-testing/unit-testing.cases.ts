@@ -1,5 +1,5 @@
 import type { SkillCase } from "../../src/index.js";
-import { fixtureReader } from "../../src/index.js";
+import { fixtureReader } from "../../src/artifacts/fixture.js";
 
 const fx = fixtureReader(import.meta.url);
 
