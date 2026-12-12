@@ -1,0 +1,4 @@
+name: unique-labels
+expected:
+  - The submitted suite passes on the original fixture.
+  - The suite checks whitespace, blank labels, case-insensitive duplicates, first-seen order, and input preservation.

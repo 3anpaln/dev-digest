@@ -20,6 +20,7 @@ coverage/
 clones/
 playwright-report/
 test-results/
+/.claude/skills/unit-testing-workspace/
 
 # emdash worktree config (local)
 .emdash.json

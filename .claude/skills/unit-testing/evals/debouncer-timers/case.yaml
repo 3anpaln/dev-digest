@@ -1,0 +1,4 @@
+name: debouncer-timers
+expected:
+  - The submitted suite passes on the original fixture.
+  - The suite controls time and checks replacement, cancellation, and reuse without real sleeps.

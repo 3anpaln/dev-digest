@@ -1,0 +1,4 @@
+name: cache-expiry-clock
+expected:
+  - The submitted suite passes on the original fixture.
+  - The suite uses deterministic time and exercises both exact boundaries and a zero-length grace period.

@@ -1,2 +1,3 @@
 scripts/dev.sh text eol=lf
 scripts/devdigest-mcp.sh text eol=lf
+.claude/skills/unit-testing/evals/**/place-files.sh text eol=lf

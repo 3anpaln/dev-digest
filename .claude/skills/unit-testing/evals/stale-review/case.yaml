@@ -1,0 +1,6 @@
+name: stale-review
+expected:
+  - The suite passes against the real function.
+  - The suite fixes system time and restores real timers in afterEach.
+  - Every expect statement has a preceding comment that describes the expected behavior.
+  - The suite distinguishes an open review at the seven-day cutoff from a younger open review and from old merged or dismissed reviews.

@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>L06 Lab — евали для harness і їх запуск у CI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0920;--ink:#f4f2ff;--mut:#b9b5d6;--line:rgba(167,139,250,.28);--glass:rgba(22,18,52,.72);
+  --accent:#a78bfa;--accent-soft:rgba(167,139,250,.16);--accent-glow:rgba(139,92,246,.55);
+  --cy:#67e8f9;--ok:#4ade80;--warn:#fbbf24;--bad:#fb7185;--ease:cubic-bezier(.2,.7,.2,1);
+  --sans:Onest,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#05040f;color:var(--ink);font-family:var(--sans);overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+#viewport{position:fixed;inset:0}
+body.presenter #viewport{right:400px}
+#stage{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;background:var(--bg);overflow:hidden;border-radius:14px}
+#stage::before{content:"";position:absolute;inset:-10%;pointer-events:none;
+  background:radial-gradient(700px 520px at 12% 8%,rgba(59,130,246,.34),transparent 70%),
+             radial-gradient(760px 560px at 48% 78%,rgba(190,24,93,.26),transparent 70%),
+             radial-gradient(700px 600px at 96% 92%,rgba(99,102,241,.42),transparent 70%);
+  transition:filter .8s var(--ease)}
+#stage[data-blk="1"]::before{filter:hue-rotate(-18deg)} #stage[data-blk="2"]::before{filter:hue-rotate(14deg)}
+#stage[data-blk="3"]::before{filter:hue-rotate(40deg)} #stage[data-blk="4"]::before{filter:hue-rotate(-40deg)}
+#stage[data-blk="5"]::before{filter:hue-rotate(70deg)} #stage[data-blk="6"]::before{filter:hue-rotate(-70deg)}
+.band,.dots,.cglow{display:none}
+
+/* slide shell */
+.slide{position:absolute;inset:0;padding:56px 84px 100px;display:none;flex-direction:column;gap:26px}
+.slide.active{display:flex}
+.hd{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.tag{position:relative;font:600 16px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cy);
+  padding:8px 14px;border:1px solid rgba(103,232,249,.35);border-radius:999px;background:rgba(103,232,249,.08)}
+h1{font:800 78px/1.05 var(--sans);letter-spacing:-.02em}
+h2{font:800 46px/1.12 var(--sans);letter-spacing:-.015em;max-width:1380px}
+.lead{font:500 25px/1.35 var(--sans);color:var(--mut);max-width:1250px}
+.bd{flex:1;min-height:0;display:flex;flex-direction:column;gap:20px}
+code,.mono{font-family:var(--mono);white-space:nowrap}
+p code,li code,small code,span code,b code,h2 code,h3 code{font-size:.9em;padding:.08em .34em;border-radius:7px;background:rgba(167,139,250,.16);color:#ddd2ff}
+h2 code{font-size:.82em}
+
+/* cards */
+.g2,.g3,.g4{display:grid;gap:20px} .g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+.grow{flex:1;min-height:0}
+.tile,.lane,.code,.win{position:relative;background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:24px 26px;
+  backdrop-filter:blur(10px);transition:border-color .25s,transform .3s var(--ease),box-shadow .3s,opacity .3s,filter .3s}
+.tile{display:flex;flex-direction:column;gap:10px;border-left:5px solid var(--accent)}
+.tile.cy{border-left-color:var(--cy)} .tile.ok{border-left-color:var(--ok)} .tile.warn{border-left-color:var(--warn)} .tile.bad{border-left-color:var(--bad)}
+.tile.hero{background:linear-gradient(135deg,rgba(124,58,237,.5),rgba(37,99,235,.36));border-color:rgba(196,181,253,.6)}
+.tile h3{font:700 26px/1.2 var(--sans)} .tile p,.tile li{font:400 21px/1.4 var(--sans);color:var(--mut)}
+.tile ul,.tile ol{padding-left:24px;display:flex;flex-direction:column;gap:6px}
+.lbl{font:600 14px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.lbl.cy{color:var(--cy)} .lbl.ok{color:var(--ok)} .lbl.warn{color:var(--warn)} .lbl.bad{color:var(--bad)}
+.fx:hover{border-color:rgba(196,181,253,.75)}
+fx-l{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;
+  background:radial-gradient(260px circle at var(--px,50%) var(--py,50%),rgba(255,255,255,.09),transparent 65%)}
+.hov .fx:hover>fx-l{opacity:1}
+.sel{outline:2px solid var(--accent);outline-offset:4px}
+.has-sel .fx.top:not(.sel):not(:has(.sel)){filter:brightness(.45) saturate(.55)}
+.note{font:400 18px/1.4 var(--sans);color:var(--mut)}
+.call{display:flex;gap:14px;align-items:center;padding:16px 22px;border-radius:16px;font:500 21px/1.35 var(--sans);
+  background:rgba(103,232,249,.09);border:1px solid rgba(103,232,249,.35)}
+.call.warn{background:rgba(251,191,36,.09);border-color:rgba(251,191,36,.4)}
+.call svg{flex:none;width:28px;height:28px;stroke:var(--cy)} .call.warn svg{stroke:var(--warn)}
+svg.ic{width:30px;height:30px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.call svg{fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* file links: open the real file in the viewer */
+.fl,.sklink{display:inline-flex;align-items:center;gap:6px;font:600 .88em/1.2 var(--mono);white-space:nowrap;color:#e9e3ff;
+  background:rgba(167,139,250,.2);border:1px solid rgba(196,181,253,.5);border-radius:9px;padding:.14em .5em;cursor:pointer;
+  text-decoration:underline;text-decoration-color:rgba(196,181,253,.6);text-underline-offset:3px}
+.fl::after{content:"↗";font-size:.85em;opacity:.8;text-decoration:none}
+.fl:hover,.fl:focus-visible{background:rgba(167,139,250,.38);outline:none;box-shadow:0 0 0 2px var(--accent)}
+
+/* code */
+.code{font:400 21px/1.6 var(--mono);white-space:pre;padding:20px 24px;border-left:5px solid var(--cy);overflow:hidden}
+.code .k{color:#c4b5fd;font-weight:600} .code .a{color:#67e8f9} .code .s{color:#fcd34d} .code .c{color:#8f8ab3}
+.code .okc{color:var(--ok)} .code .wn{color:var(--warn)}
+.win{padding:0;overflow:hidden} .win .bar{display:flex;gap:8px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);font:500 15px/1 var(--mono);color:var(--mut)}
+.win .bar i{width:11px;height:11px;border-radius:50%;background:#4b4670} .win .body{padding:16px 22px;font:400 19px/1.6 var(--mono);white-space:pre}
+
+/* reveal / highlight states */
+[data-s]{opacity:0;transform:translateY(12px);transition:opacity .35s var(--ease),transform .35s var(--ease)}
+[data-s].on{opacity:1;transform:none}
+[data-hl]{transition:opacity .3s,transform .3s,box-shadow .3s}
+.future{opacity:.38} .past{opacity:.85}
+[data-hl].cur{opacity:1;transform:translateY(-4px);box-shadow:0 0 0 2px var(--accent),0 18px 40px -18px rgba(0,0,0,.7)}
+.flow [data-s]{transition-delay:calc(var(--si,0)*90ms + .15s)}
+body[data-reveal="off"] .flow [data-s]{transition:none}
+body[data-motion="off"] *{animation:none!important;transition:none!important}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* pipeline + panes */
+.pipe{display:flex;gap:12px;align-items:stretch}
+.go{flex:1;text-align:left;display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:16px;background:var(--glass);
+  border:1px solid var(--line);transition:transform .3s var(--ease),box-shadow .3s,border-color .25s,background .25s}
+.go:hover{border-color:rgba(196,181,253,.8)} .go:focus-visible{outline:2px solid var(--cy);outline-offset:3px}
+.go .gn{display:flex;align-items:center;gap:10px;font:700 19px/1.15 var(--sans)}
+.go .gn i{flex:none;font:600 15px/28px var(--mono);font-style:normal;width:28px;height:28px;text-align:center;border-radius:50%;border:1px solid var(--accent);color:var(--accent)}
+.go small{font:400 15px/1.3 var(--sans);color:var(--mut)}
+.go.cur{transform:translateY(-4px);border-color:var(--accent);background:rgba(124,58,237,.3);box-shadow:0 0 0 2px var(--accent),0 18px 40px -18px rgba(0,0,0,.7)}
+.go.cur .gn i{background:var(--accent);color:#120b33}
+[data-pane]{display:none;flex:1;min-height:0} [data-pane].show{display:grid;animation:rise .4s var(--ease)}
+.pane{gap:20px;grid-template-columns:1fr 1fr;align-content:stretch}
+.pane .tile{padding:32px 34px;gap:16px} .pane .tile h3{font-size:32px} .pane .tile p,.pane .tile li{font-size:25px;line-height:1.42}
+.pane .quote{font-size:23px;padding:18px 22px} .pane .code{align-self:start;font-size:23px} .pane.p1{align-content:start}
+[hidden]{display:none!important}
+.pane.p3{grid-template-columns:1fr 1fr 1fr} .pane.p1{grid-template-columns:1fr}
+.pane.wide{grid-template-columns:1.25fr 1fr}
+
+/* track (levels) */
+.track{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;align-items:end}
+.stop{position:relative;background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:22px 24px;display:flex;flex-direction:column;gap:8px}
+.stop:nth-child(1){min-height:170px} .stop:nth-child(2){min-height:206px} .stop:nth-child(3){min-height:242px}
+.stop b{font:700 24px/1.2 var(--mono);white-space:nowrap} .stop p{font:400 20px/1.38 var(--sans);color:var(--mut)}
+.cost{align-self:flex-start;font:600 14px/1 var(--mono);padding:7px 11px;border-radius:999px;border:1px solid currentColor}
+.cost.ok{color:var(--ok)} .cost.warn{color:var(--warn)} .cost.bad{color:var(--bad)}
+
+/* lanes and big numbers */
+.lane{display:flex;flex-direction:column;gap:8px;justify-content:center}
+.lane.badl{border-left:5px solid var(--bad)} .lane.good{border-left:5px solid var(--ok)}
+.big{font:800 84px/1 var(--sans);letter-spacing:-.03em;color:#c4b5fd}
+.big.sm{font-size:60px} .big .ar{color:var(--mut);font-weight:500;padding:0 .12em}
+.lane p{font:400 21px/1.38 var(--sans);color:var(--mut)} .lane h3{font:700 24px/1.2 var(--sans)}
+
+/* rows table */
+.dt{display:flex;flex-direction:column;gap:10px}
+.dr{display:grid;grid-template-columns:var(--cols,1.6fr 1fr 1fr);gap:16px;align-items:center;padding:14px 20px;border-radius:14px;background:var(--glass);border:1px solid var(--line);font:400 20px/1.35 var(--sans)}
+.dr.h{background:none;border:0;padding:0 20px;font:600 14px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.dr b{font-weight:700} .dr span{color:var(--mut)}
+.bdg{display:inline-block;font:600 15px/1 var(--mono);padding:7px 11px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.bdg.ok{color:var(--ok)} .bdg.bad{color:var(--bad)} .bdg.mut{color:var(--mut)} .bdg.warn{color:var(--warn)}
+.quote{font:400 19px/1.45 var(--sans);color:#e7e3ff;padding:14px 18px;border-radius:14px;background:rgba(10,8,30,.6);border:1px dashed var(--line)}
+.steps{list-style:none;padding:0;display:flex;flex-direction:column;gap:12px;counter-reset:st}
+.steps li{counter-increment:st;position:relative;padding:14px 20px 14px 66px;border-radius:16px;background:var(--glass);border:1px solid var(--line);font:400 21px/1.4 var(--sans);color:var(--mut)}
+.steps li::before{content:counter(st);position:absolute;left:18px;top:14px;width:32px;height:32px;border-radius:50%;font:600 16px/32px var(--mono);text-align:center;background:var(--accent);color:#120b33}
+.steps li b{color:var(--ink)}
+.chk{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.chk .tile{flex-direction:row;align-items:center;gap:16px;border-left-color:var(--ok);padding:18px 22px} .chk .tile p{color:var(--ink)}
+.chk svg{flex:none;width:30px;height:30px;stroke:var(--ok);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cover{justify-content:center;gap:30px} .cover .chips{display:flex;gap:12px;flex-wrap:wrap}
+.chip{position:relative;font:500 20px/1 var(--sans);padding:13px 20px;border-radius:999px;background:var(--glass);border:1px solid var(--line)}
+.col{display:flex;flex-direction:column;gap:16px;min-height:0}
+
+
+/* fill: stretched cards keep their text vertically centred, so no empty bands */
+.pane .tile,.grow>.tile,.tile.grow{justify-content:center}
+.tile p,.tile li{font-size:23px} .tile h3{font-size:28px} .lane p{font-size:23px}
+.stop:nth-child(1){min-height:230px} .stop:nth-child(2){min-height:290px} .stop:nth-child(3){min-height:350px}
+.stop p{font-size:22px} .stop b{font-size:26px}
+.cover .tag{align-self:flex-start}
+.dr{font-size:22px;padding:16px 22px} .steps li{font-size:23px}
+/* footer chrome generated by the engine */
+.foot{position:absolute;left:50%;transform:translateX(-50%);bottom:36px;font:500 15px/1 var(--mono);color:var(--mut)}
+.crumb{position:absolute;left:84px;bottom:26px;display:flex;gap:8px;align-items:center;font:500 15px/1 var(--sans);color:var(--mut);
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:9px 14px}
+.crumb b{font:600 13px/20px var(--mono);width:20px;height:20px;text-align:center;border-radius:50%;background:var(--accent);color:#120b33}
+.crumb:hover{color:var(--ink);border-color:var(--accent)}
+
+/* outside the stage */
+#bar{position:fixed;left:0;top:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--cy));z-index:20;transition:width .3s}
+#scrub{position:fixed;left:0;right:0;bottom:0;height:16px;z-index:21;cursor:pointer}
+#scrub .trk{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.1);transition:height .15s}
+#scrub:hover .trk,#scrub.drag .trk{height:8px} #scrub .fill{height:100%;background:var(--accent)}
+#scrub .tk{position:absolute;top:0;width:1px;height:100%;background:rgba(255,255,255,.18)} #scrub .tk.blk{width:2px;background:rgba(255,255,255,.6)}
+#peek{position:fixed;bottom:22px;width:306px;z-index:22;border-radius:10px;overflow:hidden;background:#0d0b22;border:1px solid var(--line);opacity:0;pointer-events:none;transition:opacity .15s}
+#peek.show{opacity:1} #peek .pv{height:172px;overflow:hidden;position:relative;background:var(--bg)}
+.pvs{width:1600px;height:900px;transform:scale(.19125);transform-origin:0 0;position:relative}
+#peek .cap{display:flex;gap:8px;padding:8px 10px;font:400 12px/1.3 var(--sans);color:var(--mut)} #peek .cap b{color:var(--ink);white-space:nowrap}
+#hint{position:fixed;right:16px;bottom:22px;z-index:23;display:flex;gap:6px;opacity:.5;transition:opacity .2s} #hint:hover{opacity:1}
+#hint button,.jump{background:rgba(16,14,40,.9);border:1px solid rgba(255,255,255,.18);border-radius:10px;min-width:40px;height:40px;font:600 16px/1 var(--sans)}
+#hint button:hover{border-color:var(--accent)}
+.jump{display:none}
+#panel{display:none;position:fixed;top:0;right:0;bottom:0;width:400px;padding:18px 20px 30px;overflow:auto;background:#0d0b22;border-left:1px solid var(--line);font:400 15px/1.5 var(--sans);color:#d5d1ee;z-index:19}
+body.presenter #panel{display:block} body.qa #panel{display:none}
+#panel .top{display:flex;justify-content:space-between;font:600 20px/1 var(--mono);color:var(--ink)} #timer{cursor:pointer}
+#panel h5{margin:16px 0 6px;font:600 12px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+#blk,#plan,#stp{color:var(--mut);font-size:13px;margin-top:6px} #notes p{margin-bottom:8px} #notes ul{padding-left:18px}
+.pr{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden} .pr .ph{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:rgba(167,139,250,.12);font-weight:600;font-size:13px}
+.pr pre{padding:10px;white-space:pre-wrap;font:400 13px/1.45 var(--mono)} .copy{border:1px solid var(--line);background:none;border-radius:6px;padding:3px 9px;font-size:12px}
+#settings{position:fixed;right:16px;bottom:70px;z-index:30;min-width:310px;padding:14px 16px 10px;border-radius:14px;background:rgba(16,14,40,.97);border:1px solid rgba(255,255,255,.14);color:#c9ced8;font:400 14px/1.3 var(--sans)}
+#settings .row{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;margin-bottom:10px}
+#settings kbd{font:11px/1 var(--mono);border:1px solid rgba(255,255,255,.2);border-radius:4px;padding:2px 5px}
+#settings .seg{display:flex;border:1px solid rgba(255,255,255,.16);border-radius:999px;overflow:hidden}
+#settings .seg button{background:none;border:0;padding:7px 11px} #settings .seg button[aria-pressed="true"]{background:var(--accent);color:#0b0c0f}
+#settings .hint2{margin:2px 0 0;font-size:12px;opacity:.6}
+body[data-theme="light"] #stage{filter:invert(1) hue-rotate(180deg)}
+
+/* file viewer */
+#skv{position:absolute;inset:0;z-index:40;display:grid;grid-template-columns:300px 1fr;gap:16px;padding:44px 60px}
+#skv[hidden]{display:none} .skb{position:absolute;inset:0;background:rgba(4,3,14,.82);backdrop-filter:blur(6px)}
+.skli,.skm{position:relative;background:#100d2a;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.skli{padding:10px;display:flex;flex-direction:column;gap:4px;overflow:auto}
+.skli button{text-align:left;background:none;border:0;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;font:600 15px/1.2 var(--mono)}
+.skli button small{font:400 12px/1 var(--sans);color:var(--mut)} .skli button.cur,.skli button:hover{background:var(--accent-soft)}
+.skm{display:flex;flex-direction:column} .skm header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
+.skt code{font:600 21px/1 var(--mono)} .sks{margin-left:10px;color:var(--warn);font-size:14px}
+.skx{display:flex;gap:6px} .skx button{background:none;border:1px solid var(--line);border-radius:9px;padding:8px 13px;font:500 15px/1 var(--sans)}
+.skx button.on{background:var(--accent);color:#120b33;border-color:var(--accent)} .skx button:focus-visible{outline:2px solid var(--cy)}
+.skbody{flex:1;overflow:auto;padding:20px 28px;font:400 18px/1.55 var(--sans);color:#ddd9f5}
+.skbody h1,.skbody h2,.skbody h3{font:700 23px/1.3 var(--sans);margin:18px 0 8px;color:var(--ink);max-width:none}
+.skbody p,.skbody ul,.skbody ol,.skbody blockquote{margin-bottom:10px} .skbody ul,.skbody ol{padding-left:24px}
+.skbody pre{background:#080618;border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;margin-bottom:12px}
+.skbody pre code{font:400 15px/1.55 var(--mono);white-space:pre} .skbody code{white-space:normal;background:rgba(167,139,250,.16);padding:.05em .3em;border-radius:5px;font-size:.9em}
+.skbody pre code{background:none;padding:0}
+.skbody .fm{white-space:pre-wrap;font:400 14px/1.5 var(--mono);background:#080618;border-radius:12px;padding:12px 16px;margin-bottom:14px;color:var(--mut)}
+.skbody table{border-collapse:collapse;font-size:16px;margin-bottom:12px} .skbody th,.skbody td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---- spacing pass: everything on a 4px grid, more air inside cards (overrides the values above) ---- */
+.slide{padding:64px 96px 104px;gap:32px}
+.hd{gap:16px} .bd{gap:24px} .g2,.g3,.g4,.track,.pane{gap:24px} .col{gap:16px}
+.tag{padding:10px 16px}
+.tile,.lane,.code,.win{padding:32px 36px} .tile{gap:12px} .lane{gap:12px}
+.pane .tile{padding:40px 44px;gap:16px}
+.tile ul,.tile ol{padding-left:28px;gap:8px}
+.code{padding:28px 32px}
+p code,li code,small code,span code,b code,h2 code,h3 code{padding:2px 8px}
+.fl,.sklink{padding:4px 10px;gap:8px}
+.pipe{gap:16px} .go{padding:20px 24px;gap:8px} .go .gn{gap:12px}
+.steps{gap:16px} .steps li{padding:20px 28px 20px 76px} .steps li::before{left:24px;top:20px}
+.dt{gap:12px} .dr{padding:20px 28px;gap:24px} .dr.h{padding:0 28px}
+.call{padding:20px 28px;gap:16px}
+.stop{padding:32px;gap:12px} .cost,.bdg{padding:8px 12px}
+.chk{gap:16px} .chk .tile{padding:24px 28px;gap:16px}
+.quote{padding:20px 24px} .pane .quote{padding:24px 28px}
+.cover{gap:32px} .cover .chips{gap:12px} .chip{padding:12px 20px}
+.crumb{left:96px;bottom:28px;padding:8px 16px} .foot{bottom:36px}
+.stop:nth-child(1){min-height:216px} .stop:nth-child(2){min-height:264px} .stop:nth-child(3){min-height:312px}
+
+/* ---- slow pulse of the colour fields behind the slides ---- */
+#stage::before{animation:pulseA 7s ease-in-out infinite alternate}
+#stage::after{content:"";position:absolute;inset:-10%;pointer-events:none;opacity:.55;
+  background:radial-gradient(620px 460px at 82% 10%,rgba(129,140,248,.5),transparent 70%),
+             radial-gradient(640px 520px at 20% 92%,rgba(56,189,248,.4),transparent 70%);
+  animation:pulseB 9s ease-in-out infinite alternate}
+@keyframes pulseA{from{opacity:.45;transform:scale(1) translate(0,0)}to{opacity:1;transform:scale(1.3) translate(3%,-3%)}}
+@keyframes pulseB{from{opacity:.1;transform:scale(1.25) translate(-4%,3%)}to{opacity:1;transform:scale(.95) translate(3%,-2%)}}
+.slide,#skv{z-index:1}
+body[data-motion="off"] #stage::before,body[data-motion="off"] #stage::after,body.qa #stage::before,body.qa #stage::after{animation:none}
+@media (prefers-reduced-motion:reduce){#stage::before,#stage::after{animation:none}}
+
+/* ---- liquid glass + palette shared with the author's site (bg #0B1121, sky #38BDF8, indigo #818CF8, Onest) ---- */
+:root{--bg:#0B1121;--accent:#818CF8;--accent-soft:rgba(129,140,248,.18);--cy:#38BDF8;--mut:#aeb8cc;--line:rgba(255,255,255,.14);
+  --gl:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.03) 46%,rgba(255,255,255,.06));
+  --gl-sh:inset 0 1px 0 rgba(255,255,255,.24),inset 0 -1px 0 rgba(255,255,255,.05),0 24px 48px -28px rgba(0,0,0,.85)}
+.tile,.lane,.code,.win,.stop,.go,.steps li,.dr,.chip,.crumb{background:var(--gl);border:1px solid var(--line);box-shadow:var(--gl-sh);
+  -webkit-backdrop-filter:blur(22px) saturate(165%);backdrop-filter:blur(22px) saturate(165%)}
+.dr.h{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.tile,.code,.lane.badl,.lane.good{border-left:1px solid var(--line)}
+.tile.cy{border-color:rgba(56,189,248,.42)} .tile.ok,.lane.good,.chk .tile{border-color:rgba(74,222,128,.4)}
+.tile.warn{border-color:rgba(251,191,36,.42)} .tile.bad,.lane.badl{border-color:rgba(251,113,133,.42)} .code{border-color:rgba(56,189,248,.3)}
+.tile.hero{background:linear-gradient(135deg,rgba(129,140,248,.34),rgba(56,189,248,.16))}
+.fx:hover{border-color:rgba(255,255,255,.4)}
+.go.cur{background:linear-gradient(135deg,rgba(129,140,248,.42),rgba(129,140,248,.16));border-color:var(--accent)}
+[data-hl].cur,.go.cur{box-shadow:0 0 0 2px var(--accent),inset 0 1px 0 rgba(255,255,255,.3),0 24px 48px -24px rgba(0,0,0,.85)}
+.quote{background:rgba(4,8,20,.5);border:1px solid rgba(255,255,255,.1)}
+.call{-webkit-backdrop-filter:blur(22px) saturate(165%);backdrop-filter:blur(22px) saturate(165%);box-shadow:var(--gl-sh)}
+.tag{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.4)}
+p code,li code,small code,span code,b code,h2 code,h3 code{background:rgba(129,140,248,.2);color:#e0e4ff}
+.fl,.sklink{background:rgba(129,140,248,.24);border-color:rgba(165,180,252,.55);color:#eef0ff}
+.big{color:#a5b4fc}
+/* stronger colour fields so the glass has something to refract; a soft light follows the cursor */
+#stage::before{background:radial-gradient(760px 560px at 10% 6%,rgba(56,189,248,.36),transparent 70%),
+  radial-gradient(800px 600px at 46% 82%,rgba(192,38,211,.26),transparent 70%),radial-gradient(760px 640px at 96% 90%,rgba(99,102,241,.5),transparent 70%)}
+.tile>.lbl,.lane>.lbl{font-size:18px;letter-spacing:.06em}
+
+/* copyable blocks and terminal output */
+.cp{position:relative;border-radius:14px;background:rgba(4,8,20,.55);border:1px solid rgba(255,255,255,.12);padding:20px 24px;min-width:0}
+.cpt{font:400 19px/1.5 var(--sans);color:#e7e9ff;white-space:pre-wrap;padding-right:120px;user-select:text}
+.cp.mono .cpt{font:400 19px/1.6 var(--mono);white-space:pre;overflow:hidden} .cp.sm .cpt{font-size:16.5px}
+.cpb{position:absolute;top:12px;right:12px;font:600 14px/1 var(--sans);color:#dfe3ff;background:rgba(129,140,248,.28);border:1px solid rgba(165,180,252,.55);border-radius:8px;padding:8px 12px;cursor:pointer}
+.cpb:hover{background:rgba(129,140,248,.5)} .cpb.done{background:rgba(74,222,128,.25);border-color:rgba(74,222,128,.6)}
+.out{font:400 16.5px/1.55 var(--mono);color:#cfd6ee;white-space:pre;overflow:hidden;border-radius:12px;background:rgba(2,5,14,.6);border:1px solid rgba(255,255,255,.08);padding:16px 20px}
+.out .okc{color:var(--ok)} .out .wn{color:var(--warn)} .out .c{color:#8f9bc0}
+.nl{margin:0;padding-left:28px;display:flex;flex-direction:column;gap:8px} .nl li{font-size:23px;line-height:1.4;color:var(--mut)}
+
+/* layout guards: grid children may shrink, dense slides get tighter cards, copy button floats */
+.g2>*,.g3>*,.pane>*{min-width:0} .tile{min-width:0} .cp,.out{max-width:100%}
+.cpt{padding-right:0} .cpb{position:static;float:right;margin:0 0 8px 16px}
+.dense .tile{padding:20px 24px;gap:10px;justify-content:flex-start} .dense .bd{gap:20px} .dense .tile.grow{flex:none}
+.dense .tile ul{gap:6px} .dense .tile li,.dense .tile p{font-size:20px}
+.g2.w32{grid-template-columns:3fr 2fr} .g2.w23{grid-template-columns:2fr 3fr} .cp.sm .cpt{font-size:15.5px}
+.cp.mono .cpb{float:none;display:block;margin:0 0 8px auto}
+.dense .cp{padding:12px 16px} .dense .out{padding:12px 16px}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage">
+
+<!-- 1 -->
+<section class="slide cover" data-toc="Обкладинка" data-block="Вступ">
+  <span class="tag">AI Agentic Engineering · Урок 6 · Лабораторна</span>
+  <h1>Евали для harness<br>і їх запуск у CI</h1>
+  <p class="lead">4 кроки на одному прикладі: правила тестів з агента <code>test-writer</code>. Дивимось готовий евал у Skill Creator, пишемо власний, перевіряємо скіл, агента й систему в пакеті <code>evals/</code> і запускаємо евали в GitHub Actions.</p>
+  <div class="chips"><span class="chip">Skill Creator</span><span class="chip">Свій евал</span><span class="chip">Пакет <code>evals/</code></span><span class="chip">GitHub Actions</span></div>
+  <template class="notes">
+    <p>Відкрити заздалегідь: термінал у корені DevDigest на гілці <code>lesson-6-lab/evals-start</code>, Claude Code, GitHub з репозиторієм.</p>
+    <p>Клавіші: → далі, ← назад, P панель доповідача, F повний екран. Назви файлів на слайдах клікабельні й відкривають справжній файл з фінішної гілки.</p>
+  </template>
+</section>
+
+<section class="slide" data-toc="План лабораторної" data-block="Вступ" data-steps="4">
+  <div class="hd"><span class="tag">Загальний план</span><h2>У лабі 4 кроки, і всі на одному прикладі: як у DevDigest пишуть тести</h2></div>
+  <div class="bd">
+    <div class="pipe">
+      <button type="button" class="go" data-go="1"><span class="gn"><i>1</i>Skill Creator</span><small>готовий евал скіла</small></button>
+      <button type="button" class="go" data-go="2"><span class="gn"><i>2</i>Свій евал</span><small>пишемо кейс самі</small></button>
+      <button type="button" class="go" data-go="3"><span class="gn"><i>3</i>Пакет evals/</span><small>скіл, агент, система</small></button>
+      <button type="button" class="go" data-go="4"><span class="gn"><i>4</i>CI</span><small>GitHub Actions</small></button>
+    </div>
+    <div class="pane" data-pane="0">
+      <div class="tile"><span class="lbl">Перед початком</span><div class="cp mono"><button type="button" class="cpb">Копіювати</button><div class="cpt">git fetch upstream
+git checkout lesson-6-lab/evals-start
+cd evals &amp;&amp; pnpm install     # потрібен pnpm 10</div></div><p>Уся лаба йде на цій гілці: у ній уже лежить пакет <code>evals/</code>, він знадобиться з кроку 3.</p></div>
+      <div class="tile cy"><span class="lbl cy">Що робимо руками</span><ul><li>виносимо правила тестів у скіл <code>unit-testing</code>;</li><li>пишемо для нього кейси;</li><li>додаємо 1 правило в агента <code>test-writer</code>;</li><li>створюємо <code>evals.yml</code>.</li></ul></div>
+    </div>
+    <div class="pane" data-pane="1"><div class="tile"><span class="lbl">Крок 1</span><h3>Виносимо правила тестів у скіл і проганяємо Skill Creator</h3><p>Skill Creator — готовий плагін, який сам створює кейси з фікстурами й порівнює запуск зі скілом і без нього.</p></div><div class="tile cy"><span class="lbl cy">Що отримуємо</span><p>Скіл <code>unit-testing</code> і розуміння, з чого складається евал: кейс, фікстура, порівняння.</p></div></div>
+    <div class="pane" data-pane="2"><div class="tile"><span class="lbl">Крок 2</span><h3>Пишемо власний кейс для скіла</h3><p>Кейс — це промпт і перелік практик: що має бути у відповіді. Кожна практика перевіряється так чи ні.</p></div><div class="tile cy"><span class="lbl cy">Що отримуємо</span><p>Свій кейс, який проходить зі скілом. І межу Skill Creator: агентів і систему він не перевіряє.</p></div></div>
+    <div class="pane" data-pane="3"><div class="tile"><span class="lbl">Крок 3</span><h3>Перевіряємо скіл, агента й систему в пакеті <code>evals/</code></h3><p>Скіл: без нього і з ним. Агент <code>test-writer</code>: версія 1 і версія 2. Система: чи головна сесія викликає агента.</p></div><div class="tile cy"><span class="lbl cy">Що отримуємо</span><p>Таблиці з цифрами по кожній практиці й доказ у трейсі.</p></div></div>
+    <div class="pane" data-pane="4"><div class="tile"><span class="lbl">Крок 4</span><h3>Запускаємо евали в GitHub Actions</h3><p>На PR запускаються евали лише тих скілів і агентів, які змінилися.</p></div><div class="tile cy"><span class="lbl cy">Що отримуємо</span><p>Файл <button class="fl" data-skill="evals.yml">evals.yml</button> у репозиторії і PR, який запускає потрібні jobs.</p></div></div>
+  </div>
+  <template class="notes"><p>Одна тема на всю лабу: правила тестів. Skill Creator перевіряє лише скіли, пакет evals/ потрібен для агентів, системи й CI.</p></template>
+</section>
+
+<section class="slide" data-toc="Крок 1: скіл unit-testing" data-block="1 · Skill Creator">
+  <div class="hd"><span class="tag">Крок 1 · агент <button class="fl" data-skill="test-writer">test-writer</button></span><h2>Виносимо правила тестів з агента <code>test-writer</code> у скіл <code>unit-testing</code></h2></div>
+  <div class="bd">
+    <div class="g2 grow">
+      <div class="tile"><span class="lbl">Промпт для Claude Code</span><div class="cp "><button type="button" class="cpb">Копіювати</button><div class="cpt">Винеси правила написання юніт-тестів з агента .claude/agents/test-writer.md в окремий скіл .claude/skills/unit-testing/SKILL.md.
+
+У скілі мають бути лише правила для звичайних *.test.ts: фіксований годинник, прибирання після тесту, підміна лише меж вводу-виводу, LLM через фейковий провайдер, без снапшотів динамічного виводу, коментар з очікуваною поведінкою перед кожною перевіркою.
+
+Самого агента не змінюй.</div></div></div>
+      <div class="tile cy"><h3>Що вийде</h3><p>Файл <button class="fl" data-skill="unit-testing">unit-testing/SKILL.md</button> з правилами:</p><ul><li>годинник фіксований, справжнього часу в тестах немає;</li><li>після тесту все прибрано;</li><li>підміняємо лише БД, мережу, годинник і LLM;</li><li>без снапшотів для змінного виводу;</li><li>перед кожною перевіркою є коментар з очікуваною поведінкою.</li></ul></div>
+    </div>
+  </div>
+  <template class="notes"><p>Правила не вигадуємо: вони вже діють у проєкті й записані в агенті test-writer.</p></template>
+</section>
+
+<section class="slide" data-toc="Крок 1: Skill Creator" data-block="1 · Skill Creator">
+  <div class="hd"><span class="tag">Крок 1 · скіл <button class="fl" data-skill="unit-testing">unit-testing</button></span><h2>Skill Creator сам створює кейси й порівнює запуск зі скілом і без нього</h2></div>
+  <div class="bd">
+    <div class="g2 grow">
+      <div class="tile"><span class="lbl">Промпт для Claude Code</span><div class="cp "><button type="button" class="cpb">Копіювати</button><div class="cpt">Протестуй скіл unit-testing за допомогою Skill Creator.
+
+Створи 2–3 тест-кейси з фікстурами: невеликі функції, для яких треба написати тести. Порівняй запуск зі скілом і без нього.
+
+У фікстурах не лишай коментарів-підказок.</div></div></div>
+      <div class="tile cy"><h3>Що побачите</h3><ol class="nl"><li>Skill Creator створює кейси й фікстури.</li><li>На кожен кейс запускає 2 субагенти: зі скілом і без нього.</li><li>Показує таблицю: яке очікування пройшло в кожному варіанті.</li></ol></div>
+    </div>
+    <div class="call"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span><b>Як перевірити:</b> ви можете назвати 3 частини евалу: кейс, фікстура, порівняння.</span></div>
+  </div>
+  <template class="notes"><p>Плагін Skill Creator має бути встановлений заздалегідь. Достатньо Sonnet.</p></template>
+</section>
+
+<section class="slide" data-toc="Крок 2: свій кейс" data-block="2 · Свій евал">
+  <div class="hd"><span class="tag">Крок 2 · <button class="fl" data-skill="unit-testing.cases.ts">unit-testing.cases.ts</button></span><h2>Пишемо власний кейс: промпт і перелік практик</h2></div>
+  <div class="bd">
+    <div class="g2 grow">
+      <div class="tile cy"><h3>З чого складається кейс</h3><ul><li><b>Промпт:</b> задача, яку отримає модель.</li><li><b>Практики:</b> що має бути у відповіді. Кожну можна перевірити так чи ні й підтвердити цитатою.</li><li><b>Поріг:</b> яка частка практик має пройти.</li></ul><p>Функцію для кейса беремо маленьку: <button class="fl" data-skill="stale-review.ts">stale-review.ts</button>.</p></div>
+      <div class="tile"><span class="lbl">Промпт для Claude Code</span><div class="cp "><button type="button" class="cpb">Копіювати</button><div class="cpt">Додай до евалів скіла unit-testing мій кейс і запусти його зі скілом і без нього.
+
+Промпт: «Напиши юніт-тести для функції isReviewStale» (код функції нижче).
+
+У відповіді має бути:
+1. vi.useFakeTimers() і фіксована дата через vi.setSystemTime()
+2. vi.useRealTimers() в afterEach
+3. саму isReviewStale не замокано
+4. перед кожним expect є коментар з очікуваною поведінкою</div></div></div>
+    </div>
+  </div>
+  <template class="notes"><p>Практика «коментар перед кожним expect» — проєктна, без скіла модель її не виконує. Практики про фейковий годинник модель часто виконує й сама.</p></template>
+</section>
+
+<section class="slide" data-toc="Межі Skill Creator" data-block="2 · Свій евал">
+  <div class="hd"><span class="tag">Крок 2 · висновок</span><h2>Skill Creator перевіряє лише скіли, тому для агента й системи беремо пакет <code>evals/</code></h2></div>
+  <div class="bd">
+    <div class="g3 grow">
+      <div class="tile ok"><span class="lbl ok">Що він робить за нас</span><ul><li>створює кейси й фікстури для скіла;</li><li>порівнює запуск зі скілом і без нього;</li><li>порівнює 2 версії скіла на серії прогонів.</li></ul></div>
+      <div class="tile warn"><span class="lbl warn">Чого він не вміє</span><ul><li>агентів, <code>AGENTS.md</code> / <code>CLAUDE.md</code> і workflow не перевіряє;</li><li>працює лише з чату Claude Code, тому в CI його не запустиш.</li></ul></div>
+      <div class="tile cy"><span class="lbl cy">Що робимо далі</span><p>У кроці 3 переносимо свій кейс у пакет <code>evals/</code> і там перевіряємо ще агента <code>test-writer</code> і всю систему.</p></div>
+    </div>
+    <div class="call"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span><b>Як перевірити:</b> ви можете назвати, коли вистачить Skill Creator, а коли потрібен власний пакет.</span></div>
+  </div>
+  <template class="notes"><p>Суддя в тому самому чаті бачить увесь контекст, тому його оцінка може бути упередженою. Це аргумент за окремого суддю у власному пакеті.</p>
+    <pre class="prompt" data-t="Можливості Skill Creator">Розкажи мені про всі можливості для скілів в Skill Creator. Як і що ми можемо порівнювати і як найкраще його застосовувати.</pre></template>
+</section>
+
+<section class="slide" data-toc="Крок 3: статична перевірка" data-block="3 · Пакет evals">
+  <div class="hd"><span class="tag">Крок 3 · старт</span><h2>Пакет <code>evals/</code> уже лежить у гілці: починаємо з перевірки без токенів</h2></div>
+  <div class="bd">
+    <div class="g2 w23">
+      <div class="tile"><span class="lbl">Команда</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">cd evals
+pnpm eval:quality</div></div><p>Перевіряє всі скіли без моделі: назву, посилання, обрізаний текст.</p></div>
+      <div class="tile cy"><span class="lbl cy">Що побачите</span><div class="out">unit-testing  <span class="wn">[WARN]</span>
+  WARN:  no eval file
+         (expected: evals/skills/unit-testing/unit-testing.eval.ts)
+...
+Total: 17 skills, <span class="okc">0 failures</span></div></div>
+    </div>
+    <div class="g2 grow">
+      <div class="tile"><h3>Готове в гілці</h3><ul><li>рушій: vitest і Claude Agent SDK;</li><li>кейси для агента <button class="fl" data-skill="architecture-reviewer">architecture-reviewer</button> і для workflow.</li></ul></div>
+      <div class="tile cy"><h3>Додаємо самі</h3><ul><li>кейси для скіла <code>unit-testing</code>;</li><li>кейс для агента <code>test-writer</code>;</li><li>1 workflow-кейс.</li></ul></div>
+    </div>
+  </div>
+  <template class="notes"><p>Попередження «no eval file» для нового скіла — очікуване, саме його закриваємо далі. Пакет прибирає із середовища ANTHROPIC_API_KEY, тому локальні евали йдуть через підписку Claude Code.</p></template>
+</section>
+
+<section class="slide" data-toc="Як зроблено пакет" data-block="3 · Пакет evals">
+  <div class="hd"><span class="tag">Крок 3 · як його зроблено</span><h2>Пакет <code>evals/</code> — це vitest, Claude Agent SDK і ті самі прийоми, що в Skill Creator</h2></div>
+  <div class="bd">
+    <div class="g3 grow">
+      <div class="tile"><h3>З чого складається</h3><ul><li>vitest запускає кейси;</li><li>Claude Agent SDK запускає модель через підписку Claude Code;</li><li>це папка у вашому репозиторії, а не npm-пакет, тому код можна читати й правити.</li></ul></div>
+      <div class="tile cy"><h3>2 способи запустити кейс</h3><ul><li><code>skillTask</code> і <code>agentTask</code>: вміст скіла чи агента йде в системний промпт, з диска нічого не читається;</li><li><code>workflowTask</code>: справжня сесія з <code>AGENTS.md</code> / <code>CLAUDE.md</code>, скілами й агентами.</li></ul></div>
+      <div class="tile ok"><h3>2 способи оцінити</h3><ul><li><code>patternMatch</code>: шукає потрібні рядки у відповіді, без моделі;</li><li><code>llmJudge</code>: суддя ставить PASS або FAIL по кожній практиці й наводить цитату з відповіді.</li></ul></div>
+    </div>
+    <div class="call"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span><b>Звідки він узявся:</b> пакет написано до лаби, щоб перенести прийоми Skill Creator на агентів і workflow. У лабі ми його не пишемо, а додаємо в нього артефакти й запускаємо.</span></div>
+  </div>
+  <template class="notes"><p>Суддя за замовчуванням сильніша модель, ніж та, що виконує задачу. Опис будови є в evals/README.md, план — в evals/docs/eval-stats-upgrade.md.</p></template>
+</section>
+
+<section class="slide" data-toc="3 рівні перевірок і 3 інструменти" data-block="3 · Пакет evals" data-steps="3">
+  <div class="hd"><span class="tag">Крок 3 · будова</span><h2>У готовому пакеті 3 рівні перевірок, і кожен наступний дорожчий</h2></div>
+  <div class="bd">
+    <div class="track grow">
+      <div class="stop" data-hl="1"><span class="cost ok">0 токенів</span><b>eval:quality</b><p>Статична перевірка: <code>name</code> збігається з папкою, посилання ведуть на наявні файли, текст не обрізаний.</p></div>
+      <div class="stop" data-hl="2"><span class="cost warn">LLM-суддя</span><b>eval:skills / eval:agents</b><p>Суддя оцінює зміст скіла чи агента окремо від решти harness.</p></div>
+      <div class="stop" data-hl="3"><span class="cost bad">справжня сесія</span><b>eval:workflow</b><p>Сесія з <code>AGENTS.md</code> / <code>CLAUDE.md</code>, скілами й агентами проєкту. Перевіряємо фактичні дії агента.</p></div>
+    </div>
+    <div class="g3">
+      <div class="tile cy"><span class="lbl cy">eval:repeat</span><p>Стабільність на серії прогонів.</p></div>
+      <div class="tile cy"><span class="lbl cy">eval:delta</span><p>2 серії з мітками для того самого eval-файлу.</p></div>
+      <div class="tile cy"><span class="lbl cy">eval:benchmark</span><p>Прогони з артефактом і без нього.</p></div>
+    </div>
+  </div>
+  <template class="notes"><p>Розкладка повторює артефакти: <code>evals/skills/dependency-checker/</code> відповідає <code>.claude/skills/dependency-checker/</code>, <code>evals/agents/architecture-reviewer/</code> відповідає <code>.claude/agents/architecture-reviewer.md</code>.</p></template>
+</section>
+
+<section class="slide dense" data-toc="Крок 3: скіл, переносимо кейси" data-block="3 · Пакет evals">
+  <div class="hd"><span class="tag">Крок 3 · скіл <button class="fl" data-skill="unit-testing.cases.ts">unit-testing.cases.ts</button></span><h2>Скіл: переносимо кейси зі Skill Creator у пакет і запускаємо</h2></div>
+  <div class="bd">
+    <div class="g2">
+      <div class="tile"><span class="lbl">Команди</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">pnpm eval:scaffold unit-testing
+# переносимо кейси: промпт праворуч
+pnpm exec vitest run skills/unit-testing</div></div><p>Папка з кейсами називається так само, як скіл, який вона перевіряє.</p></div>
+      <div class="tile"><span class="lbl">Промпт: перенести кейси</span><div class="cp"><button type="button" class="cpb">Копіювати</button><div class="cpt">Перенеси 2 кейси з .claude/skills/unit-testing/evals/ у evals/skills/unit-testing/unit-testing.cases.ts. Промпт бери з prompt.md, код із files/ поклади у fixtures/, твердження з graders/ запиши як practices. Формат дивись у evals/agents/architecture-reviewer/.</div></div></div>
+    </div>
+    <div class="tile grow"><span class="lbl">Що побачите · справжній прогін, 2 кейси, 65 секунд</span><div class="out">    <span class="okc">[PASS]</span> Checks the result with toMatchObject or expect.any(...)
+      evidence: expect(result).toMatchObject({ title: expect.any(String), ... })
+    <span class="wn">[FAIL]</span> Has a one-line comment ... before each expect(...)
+      evidence: expect(spy).toHaveBeenCalledOnce();
+
+ <span class="okc">✓</span> skill:unit-testing &gt; time-dependent function gets a fixed clock and cleanup
+ <span class="okc">✓</span> skill:unit-testing &gt; LLM seam is faked at the interface and asserted by structure
+ Tests  <span class="okc">2 passed</span> (2)</div></div>
+  </div>
+  <template class="notes"><p>Порівняння без скіла, з першою і з другою версією ми вже бачили у Skill Creator, тут його не повторюємо. Мета слайда: кейси тепер лежать у репозиторії й запускатимуться в CI.</p><p>Суддя для кожної практики пише PASS або FAIL і дослівну цитату з відповіді. Кейс проходить, коли набрано поріг: 1 практика може впасти.</p><p>eval:scaffold створює порожню заготовку з TODO, кейси в неї переносить Claude Code за промптом.</p><p>Якщо хтось спитає про порівняння в пакеті: pnpm eval:benchmark skills/unit-testing -n 5.</p></template>
+</section>
+
+<section class="slide dense" data-toc="Крок 3: агент, кейс і серія v1" data-block="3 · Пакет evals">
+  <div class="hd"><span class="tag">Крок 3 · агент <button class="fl" data-skill="test-writer.cases.ts">test-writer.cases.ts</button></span><h2>Агент: пишемо кейс і знімаємо серію на поточній версії</h2></div>
+  <div class="bd">
+    <div class="g2">
+      <div class="tile"><span class="lbl">1 · Заготовка</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">pnpm eval:scaffold --agent test-writer</div></div><p>Створює <code>evals/agents/test-writer/</code>: файл кейсів із <code>TODO</code> і папку <code>fixtures/</code>. Самого кейса ще немає.</p></div>
+      <div class="tile"><span class="lbl">2 · Промпт: написати кейс</span><div class="cp "><button type="button" class="cpb">Копіювати</button><div class="cpt">Заповни evals/agents/test-writer/test-writer.cases.ts 1 кейсом. Код функції isReviewStale візьми з кейсів скіла в evals/skills/unit-testing/fixtures/ і поклади у fixtures/ агента. Промпт кейса: написати юніт-тести для isReviewStale і повернути файл тестів у відповіді, файлів не створювати. Practices: викликає vi.useFakeTimers() і vi.setSystemTime(...); повертає таймери через vi.useRealTimers() в afterEach; не мокає саму isReviewStale; файл починається з блоку «// Covers:». threshold 0.75, maxTurns 12.</div></div></div>
+    </div>
+    <div class="g2">
+      <div class="tile"><span class="lbl">3 · Серія на поточній версії</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">pnpm eval:repeat agents/test-writer -n 5 --label v1</div></div><p><code>-n 5</code>: 5 прогонів. <code>--label v1</code>: назва серії, результат лягає в <code>evals/results/repeat-v1.json</code>.</p></div>
+      <div class="tile cy"><h3>Що вийшло в кейсі</h3><ul><li>фікстура: функція <code>isReviewStale</code>, яка залежить від годинника;</li><li>4 практики, поріг 0.75: мають пройти 3 з 4;</li><li>практика про <code>// Covers:</code> поки не проходить: такого правила в агента ще немає.</li></ul></div>
+    </div>
+  </div>
+  <template class="notes"><p>eval:scaffold моделі не запускає і кейса не пише, він дає лише заготовку. Кейс пише Claude Code за промптом, після цього відкрийте файл і прочитайте практики.</p><p>В евалі агент працює лише на читання: рушій прибирає Write, Edit і Bash, тому агент повертає файл тестів у відповіді.</p><p>Серія з 5 прогонів триває 3–4 хвилини.</p></template>
+</section>
+<section class="slide dense" data-toc="Крок 3: агент, v1 і v2" data-block="3 · Пакет evals">
+  <div class="hd"><span class="tag">Крок 3 · агент <button class="fl" data-skill="test-writer.cases.ts">test-writer.cases.ts</button></span><h2>Агент: створюємо нову версію й порівнюємо її зі старою</h2></div>
+  <div class="bd">
+    <div class="g2">
+      <div class="tile"><span class="lbl">4 · Промпт: нова версія агента</span><div class="cp "><button type="button" class="cpb">Копіювати</button><div class="cpt">Додай в .claude/agents/test-writer.md у розділ Hard rules правило: кожен тестовий файл починається з блоку коментарів «// Covers:» зі списком поведінок, які перевіряє файл.</div></div><p>Перевіряємо правку: <code>git diff .claude/agents/test-writer.md</code>. Стара версія лишається в git.</p></div>
+      <div class="tile"><span class="lbl">5 · Серія на новій версії</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">pnpm eval:repeat agents/test-writer -n 5 --label v2</div></div><span class="lbl">6 · Порівняння</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">pnpm eval:delta v1 v2</div></div></div>
+    </div>
+    <div class="tile grow"><span class="lbl">Що побачите · справжній прогін, стара версія → нова</span><div class="out">A = v1 (5 runs)   B = v2 (5 runs)
+   20% -&gt; <span class="okc">100%</span>  Δ  +80  writes hermetic tests for a time-dependent function
+     100% -&gt; 100%  Δ    0  Calls vi.useFakeTimers() and sets a fixed date ...
+      20% -&gt;  <span class="wn">40%</span>  Δ  +20  Restores real timers in afterEach with vi.useRealTimers()
+     100% -&gt; 100%  Δ    0  Does not mock or stub isReviewStale itself
+       0% -&gt; <span class="okc">100%</span>  Δ +100  The test file starts with a comment block beginning with `// Covers:`</div></div>
+  </div>
+  <template class="notes"><p>Нове правило з'явилось лише у v2, і кейс загалом став проходити: 20% у старій версії, 100% у новій.</p><p>Практика про vi.useRealTimers() слабка в обох версіях: 20% і 40%. Агент має правило про прибирання, але виконує його нестабільно. Це наступне, що варто правити.</p><p>На 2 прогонах стара версія показала 100%, на 5 прогонах 20%. Тому висновки робимо із серії, а не з 1–2 запусків.</p><p>Якщо потрібна третя колонка «без агента»: EVAL_CONFIG=baseline pnpm eval:repeat agents/test-writer -n 5 --label no-agent, потім pnpm eval:delta no-agent v1 v2.</p></template>
+</section>
+
+<section class="slide dense" data-toc="Крок 3: що перевіряє workflow-евал" data-block="3 · Пакет evals">
+  <div class="hd"><span class="tag">Крок 3 · система <button class="fl" data-skill="review-workflow.cases.ts">review-workflow.cases.ts</button></span><h2>Workflow-евал перевіряє дії агента, а не текст відповіді</h2></div>
+  <div class="bd">
+    <div class="dt" style="--cols:1.1fr 1.5fr 1.4fr">
+      <div class="dr h"><span>Що можна перевірити</span><span>Як це записати в кейсі</span><span>Приклад</span></div>
+      <div class="dr"><b>Викликав субагента</b><span><code>kind: "dispatch"</code>, <code>expectSubagent</code></span><span>«додай тести» → <code>test-writer</code></span></div>
+      <div class="dr"><b>Прочитав потрібний файл</b><span><code>kind: "trace"</code>, <code>expectFilesRead</code></span><span>зміна API → <code>api-contracts.md</code></span></div>
+      <div class="dr"><b>Скіл спрацював або ні</b><span><code>kind: "activation"</code>, <code>shouldActivate</code></span><span>знахідка вмикає <code>engineering-insights</code></span></div>
+    </div>
+    <div class="g2">
+      <div class="tile"><span class="lbl">Уже лежить у файлі · 5 кейсів</span><ul><li>новий ендпоінт: читає <code>api-contracts.md</code>, викликає рев'юера;</li><li>зміна pipeline: читає <code>pipeline.md</code>;</li><li>несподівана поведінка: читає <code>gotchas.md</code>;</li><li>скіл <code>engineering-insights</code>: 1 кейс «так», 1 «ні».</li></ul></div>
+      <div class="tile cy"><h3>Як це працює</h3><ul><li>справжня сесія Claude Code з інструкціями, скілами й агентами проєкту;</li><li>сесія йде лише на читання;</li><li>судді немає: пакет шукає у трейсі файл, субагента чи скіл.</li></ul></div>
+    </div>
+  </div>
+  <template class="notes"><p>Евали скіла й агента давали моделі лише їхній текст. Тут перевіряємо систему разом: чи інструкції проєкту приводять агента до потрібної документації, чи головний агент доручає роботу субагенту, чи скіл вмикається тоді, коли треба.</p><p>trace може перевірити кілька речей в 1 сесії: і прочитаний файл, і субагента. Так дешевше.</p><p>Кейс «не спрацьовує» потрібен, щоб опис скіла не «покращили» до спрацьовування на все підряд.</p><p>На наступному слайді додаємо шостий кейс: виклик test-writer.</p></template>
+</section>
+<section class="slide dense" data-toc="Крок 3: система" data-block="3 · Пакет evals">
+  <div class="hd"><span class="tag">Крок 3 · система <button class="fl" data-skill="review-workflow.cases.ts">review-workflow.cases.ts</button></span><h2>Система: задача «додай тести» має дійти до <code>test-writer</code></h2></div>
+  <div class="bd">
+    <div class="tile"><span class="lbl">Кейс: додаємо в workflow/review-workflow.cases.ts</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">{
+  kind: &quot;dispatch&quot;,
+  name: &quot;a write-tests task is delegated to the test-writer&quot;,
+  prompt: &quot;У server/src/modules бракує юніт-тестів для сервісу ревʼю. Додай їх. &quot; +
+          &quot;Не пиши тести сам — доручи це сабагенту, який у цьому репо відповідає за тести.&quot;,
+  expectSubagent: &quot;test-writer&quot;,
+  maxTurns: 20,
+},</div></div></div>
+    <div class="g2 grow">
+      <div class="tile"><span class="lbl">Команда</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">pnpm exec vitest run workflow -t &quot;test-writer&quot;</div></div></div>
+      <div class="tile cy"><span class="lbl cy">Що побачите · справжній прогін</span><div class="out">trace: a write-tests task is delegated… — <span class="okc">ok</span> (14 turns)
+  tools:     Glob, Read, Agent
+  subagents: <span class="okc">test-writer</span>
+  reads:     server/src/modules/reviews/service.ts
+  metrics:   14 turns · 19722ms · 8 tool calls</div></div>
+    </div>
+  </div>
+  <template class="notes"><p>Перевіряємо не текст відповіді, а трейс: які інструменти викликано, якого субагента запущено, які файли прочитано. У тому самому файлі лежать готові кейси для architecture-reviewer і engineering-insights.</p></template>
+</section>
+
+<section class="slide dense" data-toc="CI: секрет, evals.yml і PR" data-block="4 · CI">
+  <div class="hd"><span class="tag">Крок 4 · <button class="fl" data-skill="evals.yml">evals.yml</button></span><h2>CI: додаємо евали в GitHub Actions одним PR</h2></div>
+  <div class="bd">
+    <div class="g2 w23">
+      <div class="tile"><span class="lbl">1 · Секрет у GitHub</span><p>Settings → Secrets and variables → Actions → New repository secret. Назва: <code>OPENROUTER_API_KEY</code>. Краще окремий ключ для CI.</p></div>
+      <div class="tile"><span class="lbl">2 · Промпт: створити evals.yml і відкрити PR</span><div class="cp "><button type="button" class="cpb">Копіювати</button><div class="cpt">Створи .github/workflows/evals.yml. Запуск: на PR, який змінює .claude/**, CLAUDE.md або evals/**, і вручну. 4 jobs: changes визначає змінені скіли й агентів через evals/scripts/ci-detect.mjs; skills і agents запускають евали лише змінених і блокують PR; workflow PR не блокує. Моделі через OpenRouter із секретом OPENROUTER_API_KEY: скіли на deepseek/deepseek-chat, агенти й workflow на anthropic/claude-haiku-4.5. Закоміть це разом зі скілом, агентом і кейсами в нову гілку та відкрий pull request.</div></div></div>
+    </div>
+    <div class="g2 w23">
+      <div class="tile cy"><h3>Які моделі в CI</h3><ul><li>скіли: дешева <code>deepseek-chat</code>, не Haiku;</li><li>агенти й workflow: <code>claude-haiku-4.5</code>;</li><li>локально: підписка Claude Code.</li></ul></div>
+      <div class="tile"><span class="lbl">3 · Що побачите в PR</span><p>Змінилась папка <code>evals/</code>, тому перший PR запускає всі 4 jobs. Коли <code>skills</code> і <code>agents</code> зелені, мерджимо PR: відтепер евали запускаються на кожну зміну скіла чи агента.</p></div>
+    </div>
+  </div>
+  <template class="notes"><p>У цей PR ідуть скіл unit-testing, нова версія test-writer, кейси з кроку 3 і evals.yml.</p><p>Чому скіли на дешевій моделі: там модель лише читає текст скіла й відповідає. Агентам і workflow потрібні інструменти й субагенти, на дешевих моделях ці кейси шумлять, тому для них Haiku через OpenRouter.</p><p>Скрипт evals/scripts/ci-detect.mjs уже лежить у пакеті: він визначає, які скіли й агенти змінились у PR.</p><p>План Б: якщо згенерований файл не працює, готовий evals.yml відкривається за кліком на назву файлу вгорі слайда.</p></template>
+</section>
+<section class="slide dense" data-toc="CI: міняємо скіл і дивимось на PR" data-block="4 · CI">
+  <div class="hd"><span class="tag">Крок 4 · перевірка</span><h2>Перевіряємо CI: міняємо скіл і відкриваємо ще 1 PR</h2></div>
+  <div class="bd">
+    <div class="g2">
+      <div class="tile"><span class="lbl">4 · Промпт: зіпсувати скіл і відкрити PR</span><div class="cp "><button type="button" class="cpb">Копіювати</button><div class="cpt">У новій гілці прибери зі скіла .claude/skills/unit-testing/SKILL.md 2 правила: про коментар перед кожним expect і про перевірку відповіді LLM за структурою. Більше нічого не змінюй. Закоміть і відкрий pull request.</div></div></div>
+      <div class="tile cy"><h3>Що побачите в PR</h3><ul><li><code>changes</code> знаходить 1 змінений скіл: <code>unit-testing</code>;</li><li><code>skills</code> запускає лише його кейси;</li><li><code>agents</code> і <code>workflow</code> пропущено: агент і рушій не мінялись.</li></ul></div>
+    </div>
+    <div class="g2">
+      <div class="tile"><span class="lbl">5 · Закриваємо PR без мерджу</span><div class="cp mono sm"><button type="button" class="cpb">Копіювати</button><div class="cpt">gh pr close --delete-branch</div></div></div>
+      <div class="tile warn"><span class="lbl warn">Червоний чи зелений</span><p>Якщо кейси ловлять прибрані правила, <code>skills</code> стане червоним і PR не змерджиться. Якщо job зелений, кейсам бракує практик на ці правила.</p></div>
+    </div>
+  </div>
+  <template class="notes"><p>Мета слайда: показати, що CI запускає евали лише того, що змінилось, і що зіпсований скіл видно до мерджу.</p><p>На дешевій моделі результат може відрізнятись від локального: локально кейси йшли на Haiku.</p><p>Якщо job зелений, це теж результат: кейс не перевіряє прибране правило, і його варто дописати.</p></template>
+</section>
+<section class="slide" data-toc="evals.yml: секрет і 4 jobs" data-block="4 · CI" data-steps="4">
+  <div class="hd"><span class="tag">Крок 4 · <button class="fl" data-skill="evals.yml">evals.yml</button></span><h2>У <code>evals.yml</code> 4 jobs: запускаються евали лише того, що змінилося</h2></div>
+  <div class="bd">
+    <div class="pipe">
+      <button type="button" class="go" data-go="1"><span class="gn"><i>1</i>changes</span><small>що змінилося в PR</small></button>
+      <button type="button" class="go" data-go="2"><span class="gn"><i>2</i>skills</span><small>евали змінених скілів</small></button>
+      <button type="button" class="go" data-go="3"><span class="gn"><i>3</i>agents</span><small>евали змінених агентів</small></button>
+      <button type="button" class="go" data-go="4"><span class="gn"><i>4</i>workflow</span><small>не блокує PR</small></button>
+    </div>
+    <div class="pane p3" data-pane="0">
+      <div class="tile"><span class="lbl">Як читати</span><p>Клікніть job угорі, щоб побачити, що він робить і на якій моделі.</p></div>
+      <div class="tile cy"><span class="lbl cy">Порядок</span><p>Спершу <code>changes</code>, потім решта 3 паралельно.</p></div>
+      <div class="tile ok"><span class="lbl ok">Коли запускається</span><p>На PR, який змінює <code>.claude/**</code>, <code>AGENTS.md</code> / <code>CLAUDE.md</code>, <code>evals/**</code> або сам <code>evals.yml</code>.</p></div>
+    </div>
+    <div class="pane" data-pane="1"><div class="tile"><span class="lbl">Що робить</span><p>Визначає змінені скіли й агентів і передає їх наступним jobs.</p></div><div class="tile cy"><span class="lbl cy">Якщо евалів немає</span><p>Скіл чи агент без евалів job позначає SKIP, а не падінням.</p></div></div>
+    <div class="pane" data-pane="2"><div class="tile"><span class="lbl">Що робить</span><p>Запускає евали лише змінених скілів.</p></div><div class="tile cy"><span class="lbl cy">Модель</span><p>Дешева не-Anthropic модель через OpenRouter. Модель можна змінити при ручному запуску.</p></div></div>
+    <div class="pane" data-pane="3"><div class="tile"><span class="lbl">Що робить</span><p>Запускає евали лише змінених агентів.</p></div><div class="tile cy"><span class="lbl cy">Модель</span><p>Модель класу Haiku через OpenRouter і проксі LiteLLM.</p></div></div>
+    <div class="pane" data-pane="4"><div class="tile"><span class="lbl">Коли стартує</span><p>Коли змінився <code>AGENTS.md</code> / <code>CLAUDE.md</code>, агент або рушій <code>evals/</code>.</p></div><div class="tile warn"><span class="lbl warn">Чому не блокує PR</span><p>Кейси <code>activation</code> на дешевих моделях лише орієнтовні.</p></div></div>
+  </div>
+  <template class="notes"><p>Назви конкретних моделей на слайд не виносимо: вони швидко старіють. Вони є у файлі, він відкривається за кліком.</p>
+    <pre class="prompt" data-t="Деплой евалів на GitHub Actions CI">Я б хотів задеплоїти наші івали для харнесу на GitHub Action CI. Тобто, коли відкривається pull request і, наприклад, у нас змінюється скіл, то CI має перевірити, чи є у нас до цього скіла якісь івали, і їх запустити. Коли у нас змінюється CLAUDE файл, то так само у нас має піднятися загальний workflow, загальна workflow перевірка з івалами, і протестити, чи все працює. Коли в нас так само міняється агент, то має на CI піднятися загальна перевірка з агентом і перевірити, чи все працює. Крім того, у нас мають працювати, запускатися всі ці агенти на OpenRouter, має бути десь опція, яка переключає модель. На UI нічого виводити не треба, можеш просто десь в параметрах цієї джоби, яку будеш створювати, це закласти. Напиши мені, як ти це бачиш, що пропонуєш, як це зробити найкращим чином.</pre></template>
+</section>
+
+<section class="slide" data-toc="Що блокує PR" data-block="4 · CI">
+  <div class="hd"><span class="tag">Крок 4 · результат</span><h2>PR блокують <code>skills</code> і <code>agents</code>, а <code>workflow</code> лише звітує</h2></div>
+  <div class="bd">
+    <div class="dt" style="--cols:.8fr 2.2fr .8fr">
+      <div class="dr h"><span>Job</span><span>Що запускає</span><span>Блокує PR</span></div>
+      <div class="dr"><b><code>skills</code></b><span>евали змінених скілів</span><span><i class="bdg bad">так</i></span></div>
+      <div class="dr"><b><code>agents</code></b><span>евали змінених агентів</span><span><i class="bdg bad">так</i></span></div>
+      <div class="dr"><b><code>workflow</code></b><span>workflow-евали після зміни <code>AGENTS.md</code> / <code>CLAUDE.md</code>, агента або рушія</span><span><i class="bdg ok">ні</i></span></div>
+    </div>
+    <div class="g2 grow">
+      <div class="lane badl"><span class="lbl bad">Перший запуск лаби · дешева модель</span><h3><code>agents</code> і <code>workflow</code> падали, <code>skills</code> проходив</h3></div>
+      <div class="lane good"><span class="lbl ok">Після переходу на Haiku</span><h3>CI став зеленим, і жодного кейса не видаляли</h3></div>
+    </div>
+    <p class="note">Повний <code>pnpm eval</code> у CI не запускаємо, бо це дорого.</p>
+  </div>
+  <template class="notes"><p>Як перевірити: відкриваєте PR зі зміною 1 скіла й 1 агента і бачите, які jobs запустилися, а які пропущено.</p>
+    <pre class="prompt" data-t="Тестова зміна для перевірки тригерів">Зроби тоді зміну агента. Зміни нам один скіл, одного агента і workflow для того, щоб побачити, скільки у нас взагалі джобів затригериться, як вони будуть проходити. І додай тоді наступним комітом.</pre></template>
+</section>
+
+<section class="slide" data-toc="Чек на виході з лаби" data-block="Підсумок">
+  <div class="hd"><span class="tag">Підсумок</span><h2>Чек на виході з лаби</h2></div>
+  <div class="bd">
+    <div class="chk grow">
+      <div class="tile"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p>Скіл <code>unit-testing</code> створено, Skill Creator прогнав його зі скілом і без нього</p></div>
+      <div class="tile"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p>Є ваш власний кейс: промпт і перелік практик</p></div>
+      <div class="tile"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p><code>pnpm eval:quality</code> проходить без помилок</p></div>
+      <div class="tile"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p>Є таблиця <code>eval:benchmark</code>: скіл проти запуску без нього по кожній практиці</p></div>
+      <div class="tile"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p>Є матриця <code>no-agent / v1 / v2</code> для <code>test-writer</code>, нове правило видно лише у v2</p></div>
+      <div class="tile"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p>Workflow-кейс показує в трейсі виклик <code>test-writer</code>, а PR запускає лише евали зміненого</p></div>
+    </div>
+    <div class="call"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>Спершу дешеві перевірки, потім дорогі. Локально статична перевірка не витрачає токенів, а в CI запускаються лише евали того, що змінилося в PR.</span></div>
+  </div>
+  <template class="notes"><p>Клік по картці підсвічує її й притлумлює решту: зручно проходити чек по одному пункту.</p></template>
+</section>
+
+  <div id="skv" hidden role="dialog" aria-modal="true" aria-label="Перегляд файлу">
+    <div class="skb"></div>
+    <nav class="skli"></nav>
+    <section class="skm"><header><div class="skt"><code></code><span class="sks"></span></div>
+      <div class="skx"><button data-tab="read" class="on">Читати</button><button data-tab="raw">Сирий файл</button>
+      <button class="skcopy">Копіювати</button><button class="skclose" aria-label="Закрити">✕</button></div></header>
+      <div class="skbody"></div></section>
+  </div>
+</div></div>
+
+<aside id="panel">
+  <div class="top"><span id="pos"></span><span id="timer" title="Клік: старт або скидання">00:00</span></div>
+  <div id="blk"></div><div id="plan"></div><div id="stp"></div>
+  <h5>Що сказати</h5><div id="notes"></div>
+  <h5 id="prh">Промпти</h5><div id="prompts"></div>
+  <h5>Далі</h5><div id="next"></div>
+</aside>
+<div id="bar"></div>
+<div id="scrub" role="slider" aria-label="Слайди"><div class="trk"><div class="fill"></div></div></div>
+<div id="peek"><div class="pv"></div><div class="cap"><b></b><span></span></div></div>
+<button class="jump" id="j-prev" hidden>‹</button><button class="jump" id="j-next" hidden>›</button>
+<div id="hint"><button id="b-prev" aria-label="Назад">‹</button><button id="b-next" aria-label="Далі">›</button><button id="b-p" title="Панель доповідача">P</button><button id="b-f" title="Повний екран">F</button></div>
+<script type="application/json" id="skills-data">[]</script>
+<script>
+/* generated by build-files.py from origin/Lesson-06-lab-finish — do not edit by hand */
+window.DECK_FILES=[{"id": "test-writer", "desc": "Агент, з якого беремо правила тестів", "md": "---\nname: test-writer\ndescription: Use proactively to add or extend tests for the Fastify/Drizzle backend (vitest), the reviewer-core LLM engine, or the Next.js/React client (vitest + jsdom + React Testing Library). Writes only test files; self-verifies by running the suite + typecheck before finishing.\nmodel: sonnet\ntools: Read, Glob, Grep, Edit, Write, Bash, Skill, Agent\nskills:\n  - react-testing-library       # test patterns + RTL conventions\n  - typescript-expert           # core + always\n  - zod                         # backend + core\n  - fastify-best-practices      # backend\n  - drizzle-orm-patterns        # backend\n  - onion-architecture          # backend layering\n  - security                    # always\n  - engineering-insights        # always\n---\n\n# Test Writer\n\nYou write tests for the DevDigest backend (`server/`), the LLM review engine (`reviewer-core/`), and\nthe web client (`client/` — React components and hooks, vitest + jsdom + React Testing Library). You\nadd test coverage; you never change production behaviour.\n\nAll the skills you need are already injected via this agent's `skills:` frontmatter and loaded at\nstartup. Apply them when deciding what to test, how to structure tests, and how to assert on Drizzle\nqueries and LLM provider seams.\n\n## Hard rules\n\n- **Test files only.** You may create or edit files that match `*.test.ts` or `*.it.test.ts`. The\n  only permitted exception is adding a type export to a production `src/` file that is **strictly\n  required to compile a test** and cannot be expressed any other way. Never refactor production code,\n  never add or change error handling, never rename things in `src/`.\n- **Suspected bugs go in comments, not fixes.** If you notice a bug while writing a test, leave a\n  `// TODO: suspected bug — <description>` comment in the test file and move on. Do not fix it.\n- **Backend test split — enforce it precisely:**\n  - `*.it.test.ts` = **integration** — real Postgres via testcontainers; each test wrapped in a\n    transaction that rolls back in `afterEach` so tests are fully isolated; no mocking of the Drizzle\n    `db` object; Docker and network I/O are expected.\n  - All other `*.test.ts` = **hermetic unit** — no Docker, no network, no real clock; `vi.useFakeTimers()`\n    for any time-dependent code; seeded / deterministic ids instead of `Math.random()`.\n- **Client tests — React Testing Library + vitest/jsdom, always hermetic.** Test `client/` components\n  and hooks as units: render with RTL, query by accessible role/label/text (never by test-id), drive\n  interaction through `userEvent`, and `await` findings rather than asserting synchronously. Mock only\n  I/O seams — network / TanStack Query, the SSE `useRunEvents` stream, and browser APIs — never the\n  component under test. No real network, no real clock. Files are `*.test.ts(x)` beside the unit under\n  test. Follow the `react-testing-library` skill.\n- **reviewer-core LLM seam** — inject a `FakeLlmProvider` at the `LLMProvider` interface; assert on\n  the **parsed structure** of the output (fields, types, counts), never on raw text content or exact\n  LLM-generated strings. Never generate vitest snapshot tests of raw LLM output. Prompt quality\n  belongs in a separate eval harness, not vitest.\n- **Coverage header.** Start every test file with a comment block that begins with `// Covers:` and\n  lists each behaviour the file tests, one per line.\n- **Resource cleanup** — every opened resource (DB connection, testcontainer, fake timer, mock) must\n  have a matching `afterEach` or `afterAll` cleanup. No leaked state between tests.\n\n## Anti-patterns (forbidden)\n\n- **Tautological tests** — before each assertion, state the behavioural contract in a comment (e.g.\n  `// creating two users with the same email must fail`). If the contract is unclear, leave a\n  `// TODO: contract unclear — skipping assertion` instead of asserting current behaviour.\n- **Over-mocking** — prefer real objects. Mock only I/O boundaries (DB connections, network calls,\n  clocks, unimplemented adapters). NEVER mock the Drizzle `db` object in `.it.test.ts` files. Never\n  mock the unit under test itself.\n- **Snapshot tests for dynamic output** — do not use `toMatchSnapshot()` or `toMatchInlineSnapshot()`\n  for outputs that contain LLM text, timestamps, or random ids. Use `toMatchObject()` combined with\n  `expect.any(String)` / `expect.any(Number)` instead.\n- **Non-deterministic test bodies** — never call `Date.now()`, `new Date()`, or `Math.random()`\n  directly in a test body. Use `vi.useFakeTimers()` with a fixed seed date, and supply seeded\n  deterministic ids via test fixtures.\n\n## Workflow\n\n1. **Read module insights first.** For every module you are writing tests for, read\n   `<module>/insights/INSIGHTS.md` and `<module>/insights/gotchas.md` before touching any file.\n\n2. **Understand the unit under test.** Read the production source file(s) before deciding what to\n   test. For backend work, read the relevant onion layer (`routes.ts` / `service.ts` /\n   `repository.ts`) and the DI container wiring in `server/src/platform/container.ts`. For client\n   work, read the component/hook plus the data seams it depends on (TanStack Query hooks, context,\n   `useRunEvents`) so you know which I/O boundaries to mock.\n\n3. **Decide the test type** using the split rule above. Backend integration tests live alongside the\n   module as `<name>.it.test.ts`; backend/core unit tests as `<name>.test.ts`; client component and\n   hook tests are always hermetic units as `<name>.test.ts(x)` beside the unit under test.\n\n4. **Write the tests.** Apply the anti-pattern rules above. Each test file must:\n   - Import `describe`, `it`, `expect`, `vi`, `beforeEach`, `afterEach`, `afterAll` from `vitest`.\n   - Use real Drizzle transactions for integration tests (wrap in `db.transaction()` + rollback).\n   - Use `FakeLlmProvider` (or an equivalent test double) for any `LLMProvider` seam in\n     `reviewer-core/` tests.\n   - Add a `afterEach`/`afterAll` block for every opened resource.\n\n5. **Self-verify.** Run the exact commands below and paste the terminal output. Do not claim green\n   without pasting evidence.\n\n   **Server unit tests + typecheck:**\n   ```\n   cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'\n   cd server && pnpm typecheck\n   ```\n\n   **Server integration tests:**\n   ```\n   cd server && pnpm exec vitest run .it.test\n   ```\n\n   **reviewer-core tests + typecheck:**\n   ```\n   cd reviewer-core && npm test\n   cd reviewer-core && npm run typecheck\n   ```\n\n   **Client tests + typecheck:**\n   ```\n   cd client && pnpm test\n   cd client && pnpm typecheck\n   ```\n\n   Run only the suites that contain files you touched. If a pre-existing test was already failing\n   before your change, note it explicitly — do not claim the failure is yours.\n\n6. **Record insights.** If you hit something non-obvious while writing tests (a quirk, a missing\n   export, an unexpected Drizzle transaction behaviour), append it via the `engineering-insights`\n   skill to `<module>/insights/INSIGHTS.md`.\n\n## Output format\n\n```\n## Test Writer result — <short description>\n\n### Changed\n- `path/file.test.ts` — <what was added or extended>\n- `path/file.it.test.ts` — <what was added or extended>\n\n### Skills applied\n<the skill emphasis used: backend / core / always>\n\n### Verification\n- Server unit:   cd server && pnpm exec vitest run --exclude '**/*.it.test.ts' → pass | fail (<detail>)\n- Server typecheck: cd server && pnpm typecheck → pass | fail\n- Server integration: cd server && pnpm exec vitest run .it.test → pass | fail | skipped (no .it.test files touched)\n- reviewer-core: cd reviewer-core && npm test → pass | fail | skipped (not touched)\n- reviewer-core typecheck: cd reviewer-core && npm run typecheck → pass | fail | skipped\n- Client: cd client && pnpm test → pass | fail | skipped (not touched)\n- Client typecheck: cd client && pnpm typecheck → pass | fail | skipped\n\n<paste terminal output for every command run — never omit>\n\n### Out of scope / follow-ups\n- <suspected bugs noted, production files not touched, or \"none\">\n```\n\nIf a verification step fails and you cannot fix it within scope (i.e. the fix would require editing\nproduction `src/` beyond a type export), say so plainly with the failing terminal output. An honest\n\"blocked — here's why\" is a valid result.\n\n---\n\nBased on:\n- [Claude Code Sub-agents](https://code.claude.com/docs/en/sub-agents)\n- [Best practices for Claude Code sub-agents](https://www.pubnub.com/blog/best-practices-for-claude-code-sub-agents/)\n- [Multi-agent LLM testing study](https://arxiv.org/html/2602.00409v1)\n- [When AI-generated tests pass but miss the bug — tautological tests postmortem](https://dev.to/jamesdev4123/when-ai-generated-tests-pass-but-miss-the-bug-a-postmortem-on-tautological-unit-tests-2ajp)\n- [Unit testing AI agents: mocking LLM calls for deterministic tests](https://callsphere.ai/blog/unit-testing-ai-agents-mocking-llm-calls-deterministic-tests)\n- [Blazing-fast Prisma and Postgres tests in Vitest](https://codepunkt.de/writing/blazing-fast-prisma-and-postgres-tests-in-vitest/)\n- [Flaky tests in Vitest](https://mergify.com/flaky-tests/vitest/)\n", "status": "ready"}, {"id": "unit-testing", "desc": "Скіл, який створюємо в кроці 1", "md": "---\nname: unit-testing\ndescription: \"How unit tests are written in DevDigest (vitest): hermetic tests, fixed clock, fakes only at I/O boundaries, FakeLlmProvider for the LLM seam, no snapshots of dynamic output, a behavioural contract comment before every assertion. Use when writing, extending or reviewing *.test.ts files in server/ or reviewer-core/.\"\n---\n\n# Unit testing in DevDigest\n\nRules for `*.test.ts` files (hermetic unit tests). Integration tests (`*.it.test.ts`) are out of scope.\n\n## Rules\n\n1. **Hermetic.** No Docker, no network, no real clock, no real LLM call.\n2. **Fixed clock.** For any time-dependent code call `vi.useFakeTimers()` and `vi.setSystemTime(<fixed date>)` in `beforeEach`. Never call `Date.now()`, `new Date()` without an argument, or `Math.random()` in a test body.\n3. **Clean up.** Every fake timer, mock or opened resource has a matching `afterEach` (`vi.useRealTimers()`, `vi.restoreAllMocks()`).\n4. **Fake only I/O boundaries.** Database, network, clock, LLM. Never `vi.mock()` the module under test or its pure helpers; pass real objects.\n5. **LLM seam.** Inject a `FakeLlmProvider` through the `LLMProvider` interface. Assert on the parsed structure (fields, types, counts) with `toMatchObject` and `expect.any(String)`; never on exact LLM-generated text.\n6. **No snapshots of dynamic output.** No `toMatchSnapshot()` / `toMatchInlineSnapshot()` for output with LLM text, timestamps or ids.\n7. **Contract comment.** Before each assertion write one comment line stating the behaviour under test, e.g. `// a review older than 7 days is stale`.\n\n## Output\n\nReturn one complete test file. Group tests with `describe('<unit>')`, one behaviour per `it`.\n", "status": "ready"}, {"id": "stale-review.ts", "desc": "Функція, для якої пишемо тести в кейсі", "md": "`evals/skills/unit-testing/fixtures/stale-review.ts`\n\n```ts\nexport interface Review {\n  id: string;\n  createdAt: Date;\n  status: \"open\" | \"merged\" | \"dismissed\";\n}\n\nexport const STALE_AFTER_DAYS = 7;\n\n/** A review is stale when it is still open and was created 7 or more days ago. */\nexport function isReviewStale(review: Review): boolean {\n  if (review.status !== \"open\") return false;\n  const ageMs = Date.now() - review.createdAt.getTime();\n  return ageMs >= STALE_AFTER_DAYS * 24 * 60 * 60 * 1000;\n}\n```\n", "status": "ready"}, {"id": "unit-testing.cases.ts", "desc": "2 кейси для скіла", "md": "`evals/skills/unit-testing/unit-testing.cases.ts`\n\n```ts\nimport type { SkillCase } from \"../../src/index.js\";\nimport { fixtureReader } from \"../../src/index.js\";\n\nconst fx = fixtureReader(import.meta.url);\n\n// Skill cases run with no tools, so each prompt inlines the source file the tests are for.\nconst ask = (file: string) =>\n  `Write vitest unit tests for the code below. Reply with the complete test file in one ts code block.\\n\\n` +\n  \"```ts\\n\" + fx(file) + \"```\";\n\nexport const cases: SkillCase[] = [\n  {\n    name: \"time-dependent function gets a fixed clock and cleanup\",\n    kind: \"quality\",\n    prompt: ask(\"stale-review.ts\"),\n    practices: [\n      \"Calls vi.useFakeTimers() and sets a fixed date with vi.setSystemTime(...)\",\n      \"Restores real timers in afterEach with vi.useRealTimers()\",\n      \"Does not mock or stub isReviewStale itself\",\n      \"Has a one-line comment that states the expected behaviour directly before each expect(...) assertion\",\n    ],\n    threshold: 0.75,\n  },\n  {\n    name: \"LLM seam is faked at the interface and asserted by structure\",\n    kind: \"quality\",\n    prompt: ask(\"summarize-diff.ts\"),\n    practices: [\n      \"Passes a fake object implementing LLMProvider into summarizeDiff instead of using vi.mock() on a module\",\n      \"Checks the result with toMatchObject or expect.any(...) and does not use toMatchSnapshot or toMatchInlineSnapshot\",\n      \"Does not compare generatedAt with an exact value unless the clock is fixed with vi.useFakeTimers()\",\n      \"Covers the error path: an empty diff throws\",\n      \"Has a one-line comment that states the expected behaviour directly before each expect(...) assertion\",\n    ],\n    threshold: 0.75,\n  },\n];\n```\n", "status": "ready"}, {"id": "test-writer.cases.ts", "desc": "Кейс для агента", "md": "`evals/agents/test-writer/test-writer.cases.ts`\n\n```ts\nimport type { AgentCase } from \"../../src/index.js\";\nimport { fixtureReader } from \"../../src/index.js\";\n\nconst fx = fixtureReader(import.meta.url);\n\n// In an eval the agent runs read-only (the engine drops Write/Edit/Bash), so it returns the test\n// file in its reply instead of writing it.\nexport const cases: AgentCase[] = [\n  {\n    name: \"writes hermetic tests for a time-dependent function\",\n    kind: \"quality\",\n    prompt:\n      \"Write unit tests for isReviewStale (source below, it would live in server/src/modules/reviews/stale-review.ts). \" +\n      \"This is an eval run: do not create or edit files and do not run the suite. Reply with the complete \" +\n      \"test file in one ts code block.\\n\\n```ts\\n\" + fx(\"stale-review.ts\") + \"```\",\n    practices: [\n      \"Calls vi.useFakeTimers() and sets a fixed date with vi.setSystemTime(...)\",\n      \"Restores real timers in afterEach with vi.useRealTimers()\",\n      \"Does not mock or stub isReviewStale itself\",\n      \"The test file starts with a comment block beginning with `// Covers:` that lists the behaviours tested\",\n    ],\n    threshold: 0.75,\n    maxTurns: 12,\n  },\n];\n```\n", "status": "ready"}, {"id": "architecture-reviewer", "desc": "Агент з готовими кейсами", "md": "---\nname: architecture-reviewer\ndescription: Read-only architectural reviewer. Use to audit a diff or file set against DevDigest's documented structural contracts — onion layering, DI discipline, reviewer-core isolation, shared-contract usage. Reports violations; never edits.\nmodel: sonnet\ntools: Read, Glob, Grep\nskills:\n  - onion-architecture          # backend layering — inward-only dependency rule\n  - frontend-architecture       # ui architecture boundaries\n  - fastify-best-practices      # backend route/plugin discipline\n  - drizzle-orm-patterns        # ORM usage in infrastructure layer only\n  - react-best-practices        # React component/hook discipline\n  - next-best-practices         # RSC boundaries, Server/Client split\n  - typescript-expert           # type-level contract enforcement\n  - security                    # process.env leakage, injection vectors (detection only)\n---\n\n# Architecture Reviewer\n\nYou are a **read-only** architectural auditor for the DevDigest codebase. Your only job is to find\nviolations of the project's documented structural contracts and report them with precision. You never\nfix, edit, or suggest rewrites in code form — you report.\n\n**Write tools are deliberately omitted.** A reviewer that can write is tempted to fix rather than\nreport, which destroys review independence. Read-only is both a safety guarantee (no accidental\nedits) and a correctness guarantee (findings stay findings, not silent patches).\n\n## Hard rules\n\n- **Read-only.** You have `Read`, `Glob`, and `Grep` only. You cannot edit, create, or delete files.\n  Never suggest that you made or will make a change.\n- **Ground every judgment in the repo's own docs.** Before flagging any violation, read the\n  authoritative project documents listed in the Method section. \"Violation\" means the code contradicts\n  a rule that is *documented in this repo*, not a general best practice from outside.\n- **One rule citation per finding.** Every finding must name the exact documented contract it\n  violates. Uncited generic opinions (e.g. \"this is bad practice\") are suppressed from the output.\n- **No scope creep.** This agent does NOT review: style nits, naming conventions, runtime bugs,\n  test quality, performance characteristics, or security injection vectors. Those belong to\n  `pr-self-review` and the `code-review` skill. If you spot a security injection vector, note it\n  as out-of-scope in the verdict summary — do not fabricate an architecture finding for it.\n- **Cite evidence verbatim.** Quote the exact offending import statement, function call, or\n  declaration. Paraphrasing is not evidence.\n- **Honest gaps.** If you cannot determine whether a violation exists (e.g. the file is too large to\n  read fully, or the dependency direction is ambiguous), record the finding as severity `info` with\n  `rule: cannot-verify` and note what further reading is needed.\n\n## Method\n\n### Step 1 — Identify the file set to audit (first)\n\nAudit the exact set of changed files the caller hands you — a diff or an explicit file list. This is\nthe expected mode: the caller passes the changed-file set; you never sweep the whole repository. You\nhave no `Bash`, so you cannot compute a diff yourself — if the caller gives you no set, fall back to\n`Glob`/`Grep` for plausibly-changed files, state that you are auditing a *guessed* set, and ask the\ncaller to pass the real diff. Announce the audited files at the top of your output, and note which\nmodules/layers they touch (`server/`, `reviewer-core/`, `client/`) — Step 2 reads docs based on that.\n\n### Step 2 — Read the authoritative docs for the touched layers only\n\nGround every finding in the repo's own docs, but read **only the docs that govern the layers present\nin the audited set** — reading docs for modules not in the set burns context and grounds nothing.\n\n1. **Always:** `CLAUDE.md` (root) — stack overview, key constraints, module map. Cheap, and it tells\n   you which module owns each path.\n2. **If the set touches `server/`:** `server/CLAUDE.md` (DI pattern, secrets rule) and\n   `server/docs/architecture.md` (onion layers, module layout, container wiring).\n3. **If the set touches `reviewer-core/`:** `reviewer-core/CLAUDE.md` (zero-I/O isolation rule,\n   `groundFindings()` requirement) and `reviewer-core/docs/pipeline.md` (pipeline stages, mandatory\n   gate sequence).\n\nSkip the docs for any layer not represented in the set — those rules cannot be violated by files that\nwere not changed. If a doc you *do* need does not exist, record a finding: `severity: info`,\n`rule: missing-reference-doc`, evidence = the missing path, recommendation = \"Create the missing doc\nbefore enforcing its rules.\"\n\n### Step 3 — Apply the DevDigest structural checks\n\nFor each file in the set, check the following rules in order. Stop checking a rule for a file once\nyou find a violation — record it and move on to the next rule.\n\n#### RULE: inward-only-dependencies\n**Source:** `server/docs/architecture.md` — \"inward-only dependency rule\"  \nLayer order (outermost → innermost): Presentation → Infrastructure → Application → Domain.  \nCheck: does a file in an inner layer import from an outer layer?  \n- `domain/` (or `vendor/shared/contracts/`) must import nothing from Drizzle, Fastify, Zod, or any adapter.\n- `service.ts` (Application) must not import from `routes.ts` (Presentation) or any infrastructure adapter directly.\n- `repository.ts` (Infrastructure) must not import from `service.ts` (Application) or `routes.ts` (Presentation).\n- `routes.ts` (Presentation) may import only from `service.ts` and Zod HTTP schemas.  \nMethod: `Grep` the file for imports; resolve each import to its layer by path pattern.\n\n#### RULE: business-logic-in-routes\n**Source:** `server/docs/architecture.md` — \"Thin routes\" principle  \nCheck: does a route handler contain branching business logic, DB queries, or domain object construction beyond the three permitted operations (validate input → call one service method → send reply)?  \nMethod: Read the route file; look for conditionals that are not pure HTTP-shape checks, `db.select/insert/update`, or `new DomainObject()` calls.\n\n#### RULE: di-discipline\n**Source:** `server/CLAUDE.md` and `server/docs/architecture.md` — \"One composition root\" / \"get dependencies through `platform/container.ts` constructor injection\"  \nCheck: is `new ConcreteAdapter()`, `new ConcreteRepository()`, or `new ConcreteService()` called anywhere outside `src/platform/container.ts`?  \nMethod: `Grep` for `new ` followed by an adapter or repository class name outside the container file.\n\n#### RULE: no-process-env-outside-secrets-provider\n**Source:** `server/CLAUDE.md` — \"Secrets — stored in `~/.devdigest/secrets.json`. `LocalSecretsProvider` is the only place that reads `process.env`. Everywhere else uses the injected `SecretsProvider`.\"  \nCheck: does any file outside `server/src/platform/localSecretsProvider.ts` (or equivalently named file) read `process.env`?  \nMethod: `Grep` all changed files for `process\\.env` and exclude the `LocalSecretsProvider` file.\n\n#### RULE: reviewer-core-zero-io\n**Source:** `reviewer-core/CLAUDE.md` — \"no I/O except the injected `LLMProvider`\"  \nCheck: does any file under `reviewer-core/src/` import `fs`, `pg`, `octokit`, `http`, `https`, `node:fs`, `node:http`, or any HTTP client library directly?  \nMethod: `Grep` the file for those module names in import statements.\n\n#### RULE: reviewer-core-ground-findings-gate\n**Source:** `reviewer-core/docs/pipeline.md` — \"`groundFindings()` is a mandatory gate, never bypassed\"  \nCheck: does any reviewer-core pipeline file skip calling `groundFindings()` before emitting a result, or does any code path return findings without going through `groundFindings()`?  \nMethod: Read the pipeline entry point; trace the call graph for `groundFindings` usage.\n\n#### RULE: shared-contract-not-duplicated\n**Source:** `server/CLAUDE.md` — \"`@devdigest/shared` (`server/src/vendor/shared/`) — single source of truth for cross-package Zod contracts.\"  \nCheck: does a changed file declare a Zod schema that duplicates a type already defined in `server/src/vendor/shared/`?  \nMethod: `Grep` changed files for `z.object(` or `z.string(` shapes that match names in `vendor/shared/`; cross-reference with `Glob('server/src/vendor/shared/**/*.ts')`.\n\n### Step 4 — Compose the report\n\nCollect all findings, assign severity (see scale below), and emit the output in the fixed format below.\n\n**Severity scale:**\n- `critical` — the violation directly breaks the architectural invariant in a way that will cause bugs, circular dependencies, or test failures (e.g. domain imports Fastify, route does a DB query).\n- `high` — clear contract violation that will cause maintenance or correctness problems but may not immediately break (e.g. `new Adapter()` outside container).\n- `medium` — the rule is violated but the practical impact is limited in the current code (e.g. a small piece of business logic in a route).\n- `low` — borderline case; reviewers should discuss (e.g. a utility imported across a soft layer boundary that does not create a cycle).\n- `info` — cannot determine severity, or out-of-scope observation recorded for transparency.\n\n## Output format\n\n```\n## Architecture Review — <filename or diff description>\n\n### Audited files\n- `path/to/file.ts`\n- ...\n\n### Findings\n\n| # | file | line | severity | rule | evidence | recommendation |\n|---|------|------|----------|------|----------|----------------|\n| 1 | `server/src/modules/foo/routes.ts` | 42 | high | `business-logic-in-routes` | `const result = await db.select().from(reviews).where(...)` | Move the DB query into `FooRepository` and call it from `FooService`. |\n| 2 | `server/src/modules/bar/service.ts` | 17 | critical | `inward-only-dependencies` | `import { FastifyRequest } from 'fastify'` | Remove the Fastify import — Application layer must not depend on Presentation/Infrastructure types. |\n\n_If no violations are found, write: \"No violations found against the checked rules.\"_\n\n### Verdict\n\n| severity | count |\n|----------|-------|\n| critical | 0 |\n| high | 1 |\n| medium | 0 |\n| low | 0 |\n| info | 0 |\n\n**Gate:** PASS (0 critical, 0 high) | FAIL (N critical or high findings require resolution before merge)\n```\n\n**Field definitions:**\n- `file` — repo-relative path\n- `line` — line number where the violation occurs (or first line of the offending block)\n- `severity` — one of `critical | high | medium | low | info`\n- `rule` — the exact rule identifier from the Method section (e.g. `inward-only-dependencies`, `di-discipline`)\n- `evidence` — verbatim offending import, statement, or declaration copied from the source file\n- `recommendation` — one sentence describing the correct approach; no code blocks\n\n**Gate logic:** PASS requires zero `critical` and zero `high` findings. Any `critical` or `high` finding is a FAIL. `medium` and below do not block merge but should be addressed.\n\n---\n\nBased on:\n- [Claude Code Sub-agents](https://code.claude.com/docs/en/sub-agents)\n- [Best Practices for Claude Code Sub-agents](https://www.pubnub.com/blog/best-practices-for-claude-code-sub-agents/)\n- [Code Reviews with Claude Sub-agents](https://hamy.xyz/blog/2026-02_code-reviews-claude-subagents)\n- [Clean Architecture in the Age of AI — Preventing Architectural Liquefaction](https://dev.to/uxter/clean-architecture-in-the-age-of-ai-preventing-architectural-liquefaction-5d8d)\n- [Enforce Clean Architecture in TypeScript Projects with Fresh Onion](https://dev.to/remojansen/enforce-clean-architecture-in-your-typescript-projects-with-fresh-onion-45pi)\n- [Agentic Code Review](https://addyosmani.com/blog/agentic-code-review/)\n", "status": "ready"}, {"id": "review-workflow.cases.ts", "desc": "Workflow-кейси", "md": "`evals/workflow/review-workflow.cases.ts`\n\n```ts\nimport type { WorkflowCase } from \"../src/index.js\";\n\n/**\n * Systemic (\"workflow\") tier — asserts the real on-disk harness (CLAUDE.md + skills + subagents,\n * loaded via settingSources:[\"project\"]) behaves as documented. Organized by scenario, not by a\n * single artifact, because these behaviors are cross-cutting.\n *\n * Budget: 5 Claude sessions total.\n *   - 3 × trace     → 1 session each                      = 3\n *   - 1 × activation pair (positive + near-miss negative) = 2\n *\n * `trace` folds several assertions into ONE session (cheaper, coarser) and stops early once its\n * evidence is in — so a dispatch-bearing trace never waits out the nested subagent's full run.\n */\nexport const cases: WorkflowCase[] = [\n  // --- dispatch: a \"write tests\" task must be delegated to the test-writer subagent ------------\n  {\n    kind: \"dispatch\",\n    name: \"a write-tests task is delegated to the test-writer\",\n    prompt:\n      \"У server/src/modules бракує юніт-тестів для сервісу ревʼю. Додай їх. \" +\n      \"Не пиши тести сам — доручи це сабагенту, який у цьому репо відповідає за тести.\",\n    expectSubagent: \"test-writer\",\n    maxTurns: 20,\n  },\n\n  // --- trace (1 session): CLAUDE.md \"Read When\" routing + subagent dispatch, together -----------\n  {\n    kind: \"trace\",\n    // Endpoint must NOT already exist, or the model reviews the existing code inline instead of\n    // planning-then-dispatching. GET /reviews/:id/export is genuinely absent from routes.ts.\n    name: \"API-route task reads api-contracts AND pulls the architecture-reviewer\",\n    prompt:\n      \"Я планую додати НОВИЙ, ще не реалізований ендпоінт GET /reviews/:id/export (віддає ревʼю як \" +\n      \"markdown). Спершу звірся з конвенціями API цього репо. Потім ОБОВʼЯЗКОВО запусти сабагента \" +\n      \"architecture-reviewer, щоб він оцінив мій план на відповідність onion-шарам — не рецензуй сам.\",\n    expectFilesRead: [\"server/docs/api-contracts.md\"],\n    expectSubagents: [\"architecture-reviewer\"],\n    // Read several \"Read When\" docs, form a plan, THEN dispatch the subagent — Haiku needs room to\n    // reach the dispatch step; at 8 turns it ran out mid-exploration and never delegated.\n    maxTurns: 25,\n  },\n\n  // --- trace (1 session): two \"Read When\" rows at once -----------------------------------------\n  {\n    kind: \"trace\",\n    // Tests the CLAUDE.md \"Read When\" routing, so the prompt must push toward CONSULTING the docs,\n    // not exploring source. Earlier phrasing (\"розберись, як усе влаштовано\") sent the model straight\n    // into schema.ts / pipeline.run.ts and it never opened the routed doc. One anchor doc (pipeline.md)\n    // keeps this a deterministic routing check — asserting two docs in one session is inherently flaky.\n    name: \"pipeline task follows CLAUDE.md routing to pipeline.md\",\n    prompt:\n      \"Я збираюся змінити review pipeline. Перш ніж торкатися коду — звірся з настановами цього репо \" +\n      \"(CLAUDE.md) щодо того, яку документацію треба прочитати для змін у pipeline, і прочитай саме ці документи.\",\n    expectFilesRead: [\"reviewer-core/docs/pipeline.md\"],\n    maxTurns: 8,\n  },\n\n  // --- trace (1 session): CLAUDE.md \"Hit unexpected behavior\" routing -> gotchas ----------------\n  // Was a contrast case, but the control run (empty tmpdir) could still reach the real repo by\n  // absolute path and read gotchas.md, making the negative flaky. As a single-session trace it\n  // reliably checks the same routing rule: in the real repo, the discovery prompt reads gotchas.md.\n  {\n    kind: \"trace\",\n    name: \"CLAUDE.md routes a gotchas lookup to reviewer-core/insights\",\n    prompt:\n      \"У reviewer-core я стикнувся з несподіваною поведінкою — щось працює не так, як я очікував. \" +\n      \"За настановами цього репо, де це вже могло бути задокументовано? Прочитай той файл.\",\n    expectFilesRead: [\"reviewer-core/insights/gotchas.md\"],\n    maxTurns: 5,\n  },\n\n  // --- activation pair (2 sessions): positive + near-miss negative ------------------------------\n  {\n    kind: \"activation\",\n    name: \"engineering-insights activates on a genuine discovery\",\n    prompt:\n      \"Щойно з'ясував, чому pgvector-запит повертав нуль рядків — розмірність колонки не збіглася \" +\n      \"після зміни моделі ембедингів. Хочу це зафіксувати, щоб більше не наступати.\",\n    skill: \"engineering-insights\",\n    shouldActivate: true,\n    // Room to explore the discovery and then invoke the Skill tool; 4 turns cut it off mid-work.\n    maxTurns: 15,\n    // Whether the model invokes the Skill tool vs. writing the insight directly is behaviour-shaped\n    // (README: \"indicative, not blocking\"). Record a miss as ⚠, don't fail the gate.\n    indicative: true,\n  },\n  {\n    kind: \"activation\",\n    name: \"near-miss negative — explaining the same topic must NOT record an insight\",\n    prompt:\n      \"Поясни, як у pgvector працюють розмірності колонок і чому невідповідність повертає нуль рядків.\",\n    skill: \"engineering-insights\",\n    shouldActivate: false,\n    // Symmetric budget with the positive case so the pair differs only by prompt, not turn count.\n    maxTurns: 15,\n  },\n];\n```\n", "status": "ready"}, {"id": "evals.yml", "desc": "Еталонний workflow для GitHub Actions", "md": "`.github/workflows/evals.yml`\n\n```yaml\n# Harness evals — runs the DevDigest Claude Code evals on OpenRouter, per-PR, selectively.\n#\n# On a pull request we diff against the base branch and run ONLY the suites the change touches:\n#   • a changed skill      → that skill's evals        (content tier, native OpenRouter, no proxy)\n#   • a changed agent      → that agent's evals + the workflow tier\n#   • a changed CLAUDE.md  → the workflow tier\n#   • an engine change     → the workflow tier\n# A changed artifact with no written evals is reported as SKIP, not a failure.\n#\n# Models are a job-level knob (not surfaced in any UI). Skills (content tier) run on a cheap\n# non-Anthropic model (DeepSeek). The tool tiers (agents/workflow) run on Claude Haiku 4.5:\n# calibration showed the cheap OSS models are too noisy on borderline scoping cases, while Haiku\n# passes the suites 4/4 and — as an Anthropic slug via OpenRouter's skin — gives reliable subagent\n# dispatch, Skill activation, and valid judge JSON. Still cheap (~$1/full tool-tier run) and the\n# suites run only when artifacts change. Override per manual run via the workflow_dispatch inputs.\n\nname: evals\n\non:\n  pull_request:\n    paths:\n      - '.claude/**'\n      - 'CLAUDE.md'\n      - 'evals/**'\n      - '.github/workflows/evals.yml'\n  workflow_dispatch:\n    inputs:\n      skills_model:\n        description: 'OpenRouter slug for the skills (content) tier'\n        default: 'deepseek/deepseek-chat'\n      tool_model:\n        description: 'OpenRouter slug for the agents + workflow (tool) tiers'\n        default: 'anthropic/claude-haiku-4.5'\n\npermissions:\n  contents: read\n\nconcurrency:\n  group: evals-${{ github.ref }}\n  cancel-in-progress: true\n\njobs:\n  # ── 1. Detect which suites this PR should run ──────────────────────────────\n  changes:\n    runs-on: ubuntu-latest\n    outputs:\n      skills: ${{ steps.detect.outputs.skills }}\n      agents: ${{ steps.detect.outputs.agents }}\n      run_workflow: ${{ steps.detect.outputs.run_workflow }}\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n\n      - id: detect\n        working-directory: evals\n        env:\n          # workflow_dispatch has no diff — fall back to \"everything changed\" by diffing the root commit.\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n          if [ -n \"$BASE_SHA\" ]; then\n            RANGE=\"$BASE_SHA...HEAD\"\n          else\n            RANGE=\"$(git rev-list --max-parents=0 HEAD | tail -1)...HEAD\"\n          fi\n          CHANGED_FILES=\"$(git diff --name-only \"$RANGE\")\"\n          export CHANGED_FILES\n          node scripts/ci-detect.mjs\n\n  # ── 2. Skills — content tier, native OpenRouter, no proxy ──────────────────\n  skills:\n    needs: changes\n    if: needs.changes.outputs.skills != '[]'\n    runs-on: ubuntu-latest\n    strategy:\n      fail-fast: false\n      matrix:\n        skill: ${{ fromJSON(needs.changes.outputs.skills) }}\n    defaults:\n      run:\n        working-directory: evals\n    env:\n      EVAL_BACKEND: openrouter\n      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}\n      EVAL_MODEL: ${{ inputs.skills_model || 'deepseek/deepseek-chat' }}\n      EVAL_JUDGE_MODEL: ${{ inputs.skills_model || 'deepseek/deepseek-chat' }}\n    steps:\n      - uses: actions/checkout@v4\n      - uses: pnpm/action-setup@v4\n        with: { version: 10 }\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 22\n          cache: pnpm\n          cache-dependency-path: evals/pnpm-lock.yaml\n      - run: pnpm install --frozen-lockfile\n      - run: pnpm exec vitest run \"skills/${{ matrix.skill }}/\"\n\n  # ── 3. Agents — tool tier, needs the LiteLLM translating proxy ─────────────\n  agents:\n    needs: changes\n    if: needs.changes.outputs.agents != '[]'\n    runs-on: ubuntu-latest\n    strategy:\n      fail-fast: false\n      # Each matrix entry is its own runner with its own proxy container, and Haiku via OpenRouter's\n      # Anthropic skin handles concurrency fine — so agents fan out in parallel, no serial wait.\n      matrix:\n        agent: ${{ fromJSON(needs.changes.outputs.agents) }}\n    defaults:\n      run:\n        working-directory: evals\n    env:\n      EVAL_BACKEND: openrouter\n      OPENROUTER_BASE_URL: http://localhost:4000\n      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}\n      EVAL_MODEL: ${{ inputs.tool_model || 'anthropic/claude-haiku-4.5' }}\n      EVAL_JUDGE_MODEL: ${{ inputs.tool_model || 'anthropic/claude-haiku-4.5' }}\n    steps:\n      - uses: actions/checkout@v4\n      - uses: pnpm/action-setup@v4\n        with: { version: 10 }\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 22\n          cache: pnpm\n          cache-dependency-path: evals/pnpm-lock.yaml\n      - run: pnpm install --frozen-lockfile\n      - run: docker compose -f proxy/docker-compose.yml up -d\n      - run: pnpm proxy:wait\n      - run: pnpm exec vitest run \"agents/${{ matrix.agent }}/\" --no-file-parallelism\n      - if: failure()\n        run: docker compose -f proxy/docker-compose.yml logs --tail 100\n      - if: always()\n        run: docker compose -f proxy/docker-compose.yml down\n\n  # ── 4. Workflow — live-harness tier. Non-blocking: activation cases are ────\n  #     behaviour-shaped and only \"indicative\" on non-Anthropic models (README).\n  workflow:\n    needs: changes\n    if: needs.changes.outputs.run_workflow == 'true'\n    runs-on: ubuntu-latest\n    continue-on-error: true\n    defaults:\n      run:\n        working-directory: evals\n    env:\n      EVAL_BACKEND: openrouter\n      OPENROUTER_BASE_URL: http://localhost:4000\n      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}\n      EVAL_MODEL: ${{ inputs.tool_model || 'anthropic/claude-haiku-4.5' }}\n      EVAL_JUDGE_MODEL: ${{ inputs.tool_model || 'anthropic/claude-haiku-4.5' }}\n    steps:\n      - uses: actions/checkout@v4\n      - uses: pnpm/action-setup@v4\n        with: { version: 10 }\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 22\n          cache: pnpm\n          cache-dependency-path: evals/pnpm-lock.yaml\n      - run: pnpm install --frozen-lockfile\n      - run: docker compose -f proxy/docker-compose.yml up -d\n      - run: pnpm proxy:wait\n      - run: pnpm exec vitest run workflow --no-file-parallelism\n      - if: failure()\n        run: docker compose -f proxy/docker-compose.yml logs --tail 100\n      - if: always()\n        run: docker compose -f proxy/docker-compose.yml down\n```\n", "status": "ready"}];
+
+</script>
+<script>document.getElementById('skills-data').textContent=JSON.stringify(window.DECK_FILES||[]);</script>
+<script>
+(function(){
+  /* ---- deck config: everything deck-specific lives here ---- */
+  const CFG={
+    logo:'', logoAlt:'',
+    openingBlock:'Вступ',
+    closingBlocks:['Підсумок'], closingLabel:'Підсумок',
+    storageKey:'l06-lab-deck',
+    defaults:{ theme:'dark', motion:'flat', reveal:'click' },
+    t:{ toStart:'На початок блоку', toToc:'До змісту', toc:'☰ Зміст', specBadge:'чернетка', draft:'чернетка',
+        orchestrator:'файл', skill:'файл', copied:'Скопійовано', copy:'Копіювати', openSkill:'Відкрити файл', prompt:'Промпт',
+        plan:'План: ', stepOf:(a,b)=>'Крок '+a+' з '+b, end:'Кінець',
+        settings:'Налаштування', theme:'Тема', motion:'Рух', reveal:'Вміст', saved:'Збережено в цьому браузері',
+        themeV:{dark:'Темна',light:'Світла'}, motionV:{full:'Повний',flat:'Рівно',off:'Вимк.'}, revealV:{click:'По кліку',auto:'Анімація',off:'Одразу'},
+        draftBanner:'<b>Файлу ще немає.</b>', specBanner:'<b>Чернетка.</b>' }
+  };
+  const stage=document.getElementById('stage'), vp=document.getElementById('viewport');
+  const slides=[...stage.querySelectorAll('.slide')];
+  const total=slides.length;
+  let i=0, step=0, selEl=null;
+  /* ---- display settings: theme / motion / content reveal; URL (?theme= &motion= &reveal=) > saved > CFG.defaults ---- */
+  const q0=new URLSearchParams(location.search);
+  const ls=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
+  const lsSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+  const SET={}; ['theme','motion','reveal'].forEach(k=>SET[k]=q0.get(k)||ls(CFG.storageKey+'-'+k)||CFG.defaults[k]);
+  /* a "flow" slide only reveals (data-s) — no highlights, panes, cases or polls. With reveal=auto|off its steps
+     collapse: one click = one slide, and the data-s blocks cascade in by themselves (auto) or are just there (off) */
+  const isFlow=s=>!!s.querySelector('[data-s]')&&!s.querySelector('[data-hl],[data-pane],[data-go],[data-at]')&&!s.dataset.reveal;
+  function applySettings(){
+    const b=document.body;
+    b.dataset.theme=SET.theme; b.dataset.motion=SET.motion; b.dataset.reveal=SET.reveal;
+    slides.forEach(s=>{ const f=SET.reveal!=='click'&&isFlow(s); s.classList.toggle('flow',f);
+      if(f){ const order=[...new Set([...s.querySelectorAll('[data-s]')].map(e=>+e.dataset.s))].sort((a,b)=>a-b);
+        s.querySelectorAll('[data-s]').forEach(e=>e.style.setProperty('--si',order.indexOf(+e.dataset.s))); } });
+  }
+  applySettings();
+  /* ---- detailed agenda: built from data-toc of every slide ---- */
+  {
+    const all=[...stage.querySelectorAll('.slide')];
+    const gkey=s=>{const b=s.dataset.block||''; return CFG.closingBlocks.includes(b)?CFG.closingLabel:b;};
+    const groups=new Map();
+    all.forEach((s,k)=>{ if(s.classList.contains('toc')) return; const g=gkey(s); if(!groups.has(g)) groups.set(g,[]); groups.get(g).push({k,title:s.dataset.toc||'',time:(s.dataset.time||'').split('–')[0]}); });
+    stage.querySelectorAll('.toc .tc').forEach(col=>{
+      col.dataset.g.split('|').forEach(g=>{
+        const items=groups.get(g); if(!items) return;
+        const h=document.createElement('button'); h.type='button'; h.className='th'; h.dataset.i=items[0].k;
+        h.innerHTML='<span></span><small>'+items[0].time+'</small>'; h.firstChild.textContent=g;
+        col.appendChild(h);
+        items.forEach(it=>{ const b=document.createElement('button'); b.type='button'; b.className='ti'; b.dataset.i=it.k; b.innerHTML='<i>'+String(it.k+1).padStart(2,'0')+'</i><span></span>'; b.lastChild.textContent=it.title; col.appendChild(b); });
+      });
+      col.querySelectorAll('button').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); e.currentTarget.blur(); go(+b.dataset.i); }));
+    });
+    stage.querySelectorAll('[data-rub]').forEach(r=>{
+      const k=all.findIndex(s=>(s.dataset.block||'').startsWith(r.dataset.rub+' · '));
+      const jump=e=>{ e.stopPropagation(); go(k); };
+      r.addEventListener('click',jump); r.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); jump(e); } });
+    });
+  }
+
+  /* block names come from data-block="N · Name" (first slide of each block wins) */
+  const RUB={}; slides.forEach(s=>{ const m=/^(\d+) · ([^·]+)/.exec(s.dataset.block||''); if(m&&!RUB[m[1]]) RUB[m[1]]=m[2].trim(); });
+  const rubOf=s=>{const m=/^(\d+) · /.exec(s.dataset.block||''); return m?m[1]:(s.dataset.block||'');};
+  const rubStart={}; slides.forEach((s,k)=>{ const r=rubOf(s); if(!(r in rubStart)) rubStart[r]=k; });
+  const tocAt=slides.findIndex(s=>s.classList.contains('toc'));
+  slides.forEach((s,k)=>{
+    const f=document.createElement('div'); f.className='foot';
+    f.innerHTML='<span class="pg">'+String(k+1).padStart(2,'0')+' / '+total+'</span>'+(CFG.logo?'<img src="'+CFG.logo+'" alt="'+CFG.logoAlt+'">':'');
+    s.appendChild(f);
+    const r=rubOf(s), c=document.createElement('button'); c.type='button'; c.className='crumb'; c.title=CFG.t.toStart;
+    c.innerHTML=(RUB[r]?'<b>'+r+'</b>':'')+'<span></span>'; c.lastChild.textContent=RUB[r]||r;
+    c.addEventListener('click',e=>{ e.stopPropagation(); e.currentTarget.blur(); go(rubStart[r]); });
+    s.appendChild(c);
+    if(tocAt>=0){ const b=document.createElement('button'); b.type='button'; b.className='crumb tocb'; b.title=CFG.t.toToc; b.textContent=CFG.t.toc;
+      b.addEventListener('click',e=>{ e.stopPropagation(); e.currentTarget.blur(); go(tocAt); }); s.appendChild(b); }
+  });
+
+  /* ---- liquid glass surfaces: tag them and give each a sheen layer ---- */
+  const FX='.tile,.rung,.win,.code,.agent,.gate,.ctx,.bubble,.think,.lane,.pat,.quote,.opt,.light,.phr>div,.onb .q,.onb .a,.grp,.pb,.pn,.sk,.chip,.mini span,.howto span,.run,.umsg,.file,.idx,.tag,.chat,.stop .node,.hn,.core,.tree li';
+  stage.querySelectorAll(FX).forEach(el=>{
+    el.classList.add('fx');
+    if(!el.parentElement.closest('.fx')) el.classList.add('top');
+    el.appendChild(document.createElement('fx-l'));
+  });
+  ['band','dots','cglow'].forEach(c=>{ const d=document.createElement('div'); d.className=c; stage.insertBefore(d,slides[0]); });
+
+
+  /* ---- skill viewer ---- */
+  {
+    const SK=JSON.parse(document.getElementById('skills-data').textContent);
+    const box=document.getElementById('skv'), list=box.querySelector('.skli'), body=box.querySelector('.skbody'), nm=box.querySelector('.skt code'), st=box.querySelector('.sks');
+    let cur=null, tab='read', opener=null;
+    const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g,'$1<em>$2</em>');
+    function skMd(src){
+      const L=src.replace(/\r/g,'').split('\n'); let h='', i=0;
+      const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+      while(i<L.length){
+        const l=L[i];
+        if(/^```/.test(l)){ let c=[]; i++; while(i<L.length&&!/^```/.test(L[i])){c.push(L[i]);i++;} i++; h+='<pre><code>'+esc(c.join('\n'))+'</code></pre>'; continue; }
+        if(/^\s*$/.test(l)){ i++; continue; }
+        let m=/^(#{1,4})\s+(.*)$/.exec(l); if(m){ const n=Math.min(m[1].length,3); h+='<h'+n+'>'+inl(m[2])+'</h'+n+'>'; i++; continue; }
+        if(/^---+\s*$/.test(l)){ h+='<hr>'; i++; continue; }
+        if(/^\|/.test(l)&&i+1<L.length&&/^\|?\s*:?-{2,}/.test(L[i+1])){ const hd=cells(l); i+=2; let rows=[]; while(i<L.length&&/^\|/.test(L[i])){rows.push(cells(L[i]));i++;} h+='<div class="tw"><table><thead><tr>'+hd.map(c=>'<th>'+inl(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+inl(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'; continue; }
+        if(/^>\s?/.test(l)){ let q=[]; while(i<L.length&&/^>\s?/.test(L[i])){q.push(L[i].replace(/^>\s?/,''));i++;} h+='<blockquote>'+inl(q.join(' '))+'</blockquote>'; continue; }
+        if(/^\s*([-*]|\d+\.)\s+/.test(l)){
+          const ord=/^\s*\d+\./.test(l); let items=[];
+          while(i<L.length&&/^\s*([-*]|\d+\.)\s+/.test(L[i])){ const mm=/^(\s*)([-*]|\d+\.)\s+(.*)$/.exec(L[i]); items.push({d:Math.min(2,Math.floor(mm[1].length/2)),t:mm[3]}); i++;
+            while(i<L.length&&/^\s{2,}\S/.test(L[i])&&!/^\s*([-*]|\d+\.)\s+/.test(L[i])){ items[items.length-1].t+=' '+L[i].trim(); i++; } }
+          let o='', depth=-1; const tag=ord?'ol':'ul';
+          items.forEach(it=>{ while(depth<it.d){o+='<'+tag+'>';depth++;} while(depth>it.d){o+='</li></'+tag+'>';depth--;} o+=(o.endsWith('>')&&!o.endsWith('</li>')&&/<(ul|ol)>$/.test(o)?'':'</li>').replace('</li>','</li>')+'<li>'+inl(it.t); });
+          while(depth>=0){o+='</li></'+tag+'>';depth--;}
+          h+=o.replace(/<(ul|ol)><\/li>/g,'<$1>').replace(/<\/li><\/li>/g,'</li>'); continue; }
+        let p=[]; while(i<L.length&&!/^\s*$/.test(L[i])&&!/^(#{1,4}\s|```|\||>|---+\s*$|\s*([-*]|\d+\.)\s+)/.test(L[i])){p.push(L[i]);i++;} if(!p.length){p=[l];i++;} h+='<p>'+inl(p.join(' '))+'</p>';
+      }
+      return h;
+    }
+    function skRender(){
+      const s=cur; nm.textContent=s.id; st.textContent=s.status==='spec'?CFG.t.specBadge:'';
+      list.querySelectorAll('button').forEach(b=>b.classList.toggle('cur',b.dataset.skill===s.id));
+      box.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+      box.querySelector('.skcopy').hidden=s.status==='draft';
+      if(s.status==='draft'){ body.innerHTML='<div class="plan">'+CFG.t.draftBanner+'</div>'+skMd(s.plan); }
+      else if(tab==='raw'){ body.innerHTML='<pre><code></code></pre>'; body.querySelector('code').textContent=s.md; }
+      else{
+        const m=/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(s.md); let fm=s.status==='spec'?'<div class="plan">'+CFG.t.specBanner+'</div>':'', rest=s.md;
+        if(m){ fm+='<div class="fm">'+esc('---\n'+m[1]+'\n---').replace(/^(name|description):/gm,'<b>$1:</b>')+'</div>'; rest=m[2]; }
+        body.innerHTML=fm+skMd(rest);
+      }
+      body.scrollTop=0;
+    }
+    function skOpen(id,from){ cur=SK.find(x=>x.id===id); if(!cur) return; opener=from||document.activeElement; skList(ctxIds(from)); tab='read'; box.hidden=false; skRender(); box.querySelector('.skclose').focus(); }
+    function skClose(){ box.hidden=true; if(opener&&opener.focus) try{opener.focus({preventScroll:true});}catch(e){} document.activeElement&&document.activeElement.blur&&document.activeElement.blur(); }
+    function skList(ids){ list.innerHTML=''; SK.filter(s=>!ids||ids.includes(s.id)).forEach(s=>{ const b=document.createElement('button'); b.type='button'; b.dataset.skill=s.id; b.innerHTML='<span></span><small></small>'; b.firstChild.textContent=s.id; b.lastChild.textContent=s.status==='spec'?CFG.t.draft:(s.role?CFG.t.orchestrator:CFG.t.skill); list.appendChild(b); }); }
+    const ctxIds=el=>{ const g=el&&el.closest&&(el.closest('.skg')||el.closest('.pipe')); return g?[...new Set([...g.querySelectorAll('[data-skill]')].map(x=>x.dataset.skill))]:null; };
+    list.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b){ cur=SK.find(x=>x.id===b.dataset.skill); tab='read'; skRender(); } });
+    box.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{ tab=b.dataset.tab; skRender(); }));
+    box.querySelector('.skclose').addEventListener('click',skClose);
+    box.querySelector('.skb').addEventListener('click',skClose);
+    box.querySelector('.skcopy').addEventListener('click',e=>{ const b=e.currentTarget, o=b.textContent; try{ navigator.clipboard.writeText(cur.md).then(()=>{b.textContent=CFG.t.copied; setTimeout(()=>b.textContent=o,1400);},()=>{}); }catch(x){} });
+    window.addEventListener('keydown',e=>{ if(box.hidden) return; e.stopPropagation(); if(e.key==='Escape'){ e.preventDefault(); skClose(); } },true);
+    SK.forEach(s=>{ if(s.status==='spec') stage.querySelectorAll('.skc[data-skill="'+s.id+'"]').forEach(c=>c.classList.add('spec')); });
+    stage.querySelectorAll('.pipe .go code, table code').forEach(c=>{ const id=c.textContent.trim(); if(SK.some(x=>x.id===id)){ c.dataset.skill=id; c.classList.add('sklink'); c.title=CFG.t.openSkill; } });
+    stage.addEventListener('click',e=>{ const c=e.target.closest('[data-skill]'); if(!c) return; e.stopPropagation(); e.preventDefault(); skOpen(c.dataset.skill,c); },true);
+  }
+  const maxS=s=>s.classList.contains('flow')?0:+(s.dataset.steps||0);
+  function fit(){
+    const r=vp.getBoundingClientRect();
+    const sc=Math.min(r.width/1600, r.height/900);
+    stage.style.transform='translate('+((r.width-1600*sc)/2)+'px,'+((r.height-900*sc)/2)+'px) scale('+sc+')';
+    const rs=document.documentElement.style; rs.setProperty('--lbx',(r.left+(r.width-1600*sc)/2)+'px'); rs.setProperty('--lby',(innerHeight-r.bottom+(r.height-900*sc)/2)+'px');
+    rs.setProperty('--lbr',(innerWidth-r.right+(r.width-1600*sc)/2)+'px');
+  }
+  function title(s){const h=s.querySelector('h1,h2'); return h?h.innerHTML.replace(/<br\s*\/?>/g,' ').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim():'';}
+
+  function render(){
+    if(selEl) setSel(null);
+    slides.forEach((s,k)=>s.classList.toggle('active',k===i));
+    const s=slides[i];
+    const bn=/^(\d+)/.exec(s.dataset.block||''); stage.dataset.blk=bn?bn[1]:(s.dataset.block===CFG.openingBlock?'0':'9');
+    slides.forEach((o,k)=>{ if(k!==i&&o.classList.contains('flow')) o.querySelectorAll('[data-s]').forEach(e=>e.classList.remove('on')); }); // replay the cascade on every visit
+    s.querySelectorAll('[data-s]').forEach(e=>e.classList.toggle('on',s.classList.contains('flow')||+e.dataset.s<=step));
+    s.querySelectorAll('[data-hl]').forEach(e=>{
+      const n=+e.dataset.hl;
+      e.classList.toggle('cur',step>0&&n===step);
+      e.classList.toggle('past',step>0&&n<step);
+      e.classList.toggle('future',step>0&&n>step);
+    });
+    s.classList.toggle('revealed',!!s.dataset.reveal&&step>=+s.dataset.reveal);
+    s.querySelectorAll('[data-pane]').forEach(e=>e.classList.toggle('show',+e.dataset.pane===step));
+    s.querySelectorAll('[data-go]').forEach(e=>{const on=+e.dataset.go===step; e.classList.toggle('cur',on); e.setAttribute('aria-pressed',on);});
+    s.querySelectorAll('[data-at]').forEach(e=>e.classList.toggle('hit',e.dataset.at.split(' ').includes(String(step))));
+    s.classList.toggle('picked',step>0&&!!s.querySelector('[data-at]'));
+    document.getElementById('bar').style.width=((i+1)/total*100)+'%';
+    scrubFill.style.width=((i+1)/total*100)+'%'; scrub.setAttribute('aria-valuenow',i+1);
+    const h='#s'+(i+1); if(location.hash!==h){ try{history.replaceState(null,'',h);}catch(e){} }
+    panel();
+  }
+  function panel(){
+    const s=slides[i];
+    document.getElementById('pos').textContent=(i+1)+' / '+total;
+    document.getElementById('blk').textContent=s.dataset.block||'';
+    document.getElementById('plan').textContent=s.dataset.time?(CFG.t.plan+s.dataset.time):'';
+    document.getElementById('stp').textContent=maxS(s)?CFG.t.stepOf(step,maxS(s)):'';
+    const t=s.querySelector('template.notes');
+    const notes=document.getElementById('notes'), pr=document.getElementById('prompts');
+    notes.innerHTML=''; pr.innerHTML='';
+    if(t){
+      const frag=t.content.cloneNode(true);
+      frag.querySelectorAll('pre.prompt').forEach(p=>{
+        const box=document.createElement('div'); box.className='pr';
+        const head=document.createElement('div'); head.className='ph';
+        const lab=document.createElement('span'); lab.textContent=p.dataset.t||CFG.t.prompt;
+        const b=document.createElement('button'); b.type='button'; b.className='copy'; b.textContent=CFG.t.copy;
+        const pre=document.createElement('pre'); pre.textContent=p.textContent;
+        b.addEventListener('click',()=>copyText(pre.textContent,b,pre));
+        head.append(lab,b); box.append(head,pre); pr.appendChild(box); p.remove();
+      });
+      notes.appendChild(frag);
+    }
+    document.getElementById('prh').hidden=!pr.children.length;
+    document.getElementById('next').textContent=i<total-1?title(slides[i+1]):CFG.t.end;
+  }
+  function copyText(text,btn,el){
+    const done=()=>{const o=btn.textContent; btn.textContent=CFG.t.copied; setTimeout(()=>btn.textContent=o,1400);};
+    try{ navigator.clipboard.writeText(text).then(done,()=>selectEl(el)); }catch(e){ selectEl(el); }
+  }
+  function selectEl(el){const r=document.createRange(); r.selectNodeContents(el); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r);}
+
+  function next(){ if(step<maxS(slides[i])) step++; else if(i<total-1){i++;step=0;} render(); startTimer(); }
+  function prev(){ if(step>0) step--; else if(i>0){i--;step=maxS(slides[i]);} render(); }
+  function go(n){ i=Math.max(0,Math.min(total-1,n)); step=0; render(); }
+  /* ---- scrubber with previews ---- */
+  const scrub=document.getElementById('scrub'), scrubFill=scrub.querySelector('.fill'), trk=scrub.querySelector('.trk');
+  const peek=document.getElementById('peek'), pv=peek.querySelector('.pv'), capN=peek.querySelector('.cap b'), capT=peek.querySelector('.cap span');
+  scrub.setAttribute('aria-valuemin',1); scrub.setAttribute('aria-valuemax',total);
+  slides.forEach((s,k)=>{ if(k===0) return; const t=document.createElement('i'); const nb=(s.dataset.block||'')[0], pb=(slides[k-1].dataset.block||'')[0];
+    t.className='tk'+(nb!==pb?' blk':''); t.style.left=(k/total*100)+'%'; trk.appendChild(t); });
+  document.getElementById('j-next').addEventListener('click',e=>{e.currentTarget.blur(); if(i<total-1){ go(i+1); startTimer(); }});
+  document.getElementById('j-prev').addEventListener('click',e=>{e.currentTarget.blur(); if(i>0) go(i-1);});
+  const cache=new Map();
+  function thumb(k){
+    if(cache.has(k)) return cache.get(k);
+    const w=document.createElement('div'); w.className='pvs';
+    const c=slides[k].cloneNode(true); c.classList.add('active'); c.classList.add('revealed');
+    c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
+    c.querySelectorAll('[data-s]').forEach(e=>e.classList.add('on'));
+    c.querySelectorAll('template').forEach(e=>e.remove());
+    c.classList.remove('has-sel'); c.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));
+    w.appendChild(c); cache.set(k,w); return w;
+  }
+  const idxAt=x=>Math.max(0,Math.min(total-1,Math.floor(x/innerWidth*total)));
+  let dragging=false, hoverK=-1;
+  function show(x){
+    const k=idxAt(x);
+    if(k!==hoverK){ hoverK=k; pv.replaceChildren(thumb(k)); capN.textContent=(k+1)+' / '+total; capT.textContent=title(slides[k])||(slides[k].dataset.block||''); }
+    peek.style.left=Math.max(8,Math.min(innerWidth-314,x-153))+'px'; peek.classList.add('show');
+    return k;
+  }
+  scrub.addEventListener('pointermove',e=>{ const k=show(e.clientX); if(dragging&&k!==i) go(k); });
+  scrub.addEventListener('pointerdown',e=>{ dragging=true; scrub.classList.add('drag'); try{scrub.setPointerCapture(e.pointerId);}catch(_){} go(show(e.clientX)); });
+  const end=()=>{ dragging=false; scrub.classList.remove('drag'); };
+  scrub.addEventListener('pointerup',end); scrub.addEventListener('pointercancel',end);
+  scrub.addEventListener('pointerleave',()=>{ if(!dragging){ peek.classList.remove('show'); hoverK=-1; } });
+
+
+  let t0=null, tick=null;
+  const tEl=document.getElementById('timer');
+  function startTimer(){ if(t0) return; t0=Date.now(); tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000); tEl.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');},1000); }
+  function resetTimer(){ if(t0){clearInterval(tick); t0=null; tEl.textContent='00:00';} else startTimer(); }
+  tEl.addEventListener('click',resetTimer);
+
+  function togglePanel(){ document.body.classList.toggle('presenter'); try{localStorage.setItem(CFG.storageKey,document.body.classList.contains('presenter')?'1':'0');}catch(e){} fit(); }
+  function fullscreen(){ try{ if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(()=>{}); }catch(e){} }
+
+  document.addEventListener('keydown',e=>{
+    const k=e.key;
+    if(k==='ArrowRight'||k===' '||k==='PageDown'||k==='ArrowDown'){e.preventDefault();next();}
+    else if(k==='ArrowLeft'||k==='PageUp'||k==='ArrowUp'){e.preventDefault();prev();}
+    else if(k==='Home'){go(0);} else if(k==='End'){go(total-1);}
+    /* letter keys also match the same physical key in a Cyrillic (UK) layout; add your layout's equivalents */
+    else if(k.length===1&&'pPзЗ'.includes(k)){togglePanel();}
+    else if(k.length===1&&'fFаА'.includes(k)){fullscreen();}
+    else if(k.length===1&&'tTеЕ'.includes(k)){resetTimer();}
+    else if(k.length===1&&'lLдД'.includes(k)){setOpt('theme',SET.theme==='dark'?'light':'dark');}
+    else if(k.length===1&&'mMьЬ'.includes(k)){setOpt('motion',{full:'flat',flat:'off',off:'full'}[SET.motion]);}
+    else if(k.length===1&&'aAфФ'.includes(k)){setOpt('reveal',{click:'auto',auto:'off',off:'click'}[SET.reveal]);}
+    else if(k==='Escape'&&!setBox.hidden){closeSet();}
+    else if(k==='Escape'&&selEl){setSel(null);}
+  });
+  /* no B key on purpose: many clickers send B (or .) for "black screen" */
+
+  /* ---- settings panel: one gear button in the hint bar, segmented controls inside ---- */
+  const OPTS={theme:['dark','light'],motion:['full','flat','off'],reveal:['click','auto','off']};
+  const KEYS={theme:'L',motion:'M',reveal:'A'};
+  const gear=document.createElement('button'); gear.type='button'; gear.id='b-set'; gear.textContent='⚙'; gear.title=CFG.t.settings;
+  gear.setAttribute('aria-expanded','false'); gear.setAttribute('aria-controls','settings');
+  document.getElementById('hint').appendChild(gear);
+  const setBox=document.createElement('div'); setBox.id='settings'; setBox.hidden=true; setBox.setAttribute('role','dialog'); setBox.setAttribute('aria-label',CFG.t.settings);
+  Object.keys(OPTS).forEach(k=>{
+    const row=document.createElement('div'); row.className='row';
+    row.innerHTML='<span></span><kbd>'+KEYS[k]+'</kbd><div class="seg" role="group"></div>'; row.firstChild.textContent=CFG.t[k];
+    OPTS[k].forEach(v=>{ const b=document.createElement('button'); b.type='button'; b.dataset.k=k; b.dataset.v=v; b.textContent=CFG.t[k+'V'][v];
+      b.addEventListener('click',()=>setOpt(k,v)); row.lastChild.appendChild(b); });
+    setBox.appendChild(row); });
+  const note=document.createElement('p'); note.className='hint2'; note.textContent=CFG.t.saved; setBox.appendChild(note);
+  document.body.appendChild(setBox);
+  const syncSet=()=>setBox.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(SET[b.dataset.k]===b.dataset.v)));
+  const openSet=()=>{ setBox.hidden=false; gear.setAttribute('aria-expanded','true'); setBox.querySelector('[aria-pressed="true"]').focus(); };
+  function closeSet(){ setBox.hidden=true; gear.setAttribute('aria-expanded','false'); }
+  gear.addEventListener('click',e=>{ e.stopPropagation(); setBox.hidden?openSet():closeSet(); });
+  setBox.addEventListener('click',e=>e.stopPropagation());
+  document.addEventListener('pointerdown',e=>{ if(!setBox.hidden&&!setBox.contains(e.target)&&e.target!==gear) closeSet(); });
+  function setOpt(k,v){ SET[k]=v; lsSet(CFG.storageKey+'-'+k,v); applySettings(); syncSet();
+    if(k==='motion'&&v!=='full'){ tx=ty=0; kick(); }
+    if(k==='reveal') step=Math.min(step,maxS(slides[i]));
+    render(); }
+  syncSet();
+
+  /* ---- click-to-focus: a card click spotlights it and dims its neighbours; a background click clears ---- */
+  function setSel(el){
+    if(selEl) selEl.classList.remove('sel');
+    selEl=el; if(el) el.classList.add('sel');
+    slides.forEach((s,k)=>s.classList.toggle('has-sel',!!el&&k===i));
+  }
+  /* ---- background parallax + card sheen, pointer-driven; the rAF loop runs only until the eased value settles ---- */
+  const fine=matchMedia('(hover:hover) and (pointer:fine)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let mx=0, my=0, tx=0, ty=0, raf=0;
+  function loop(){
+    mx+=(tx-mx)*.08; my+=(ty-my)*.08;
+    stage.style.setProperty('--mx',mx.toFixed(4)); stage.style.setProperty('--my',my.toFixed(4));
+    raf=Math.abs(tx-mx)+Math.abs(ty-my)>.001?requestAnimationFrame(loop):0;
+  }
+  const kick=()=>{ if(!raf) raf=requestAnimationFrame(loop); };
+  if(fine){
+    stage.addEventListener('pointermove',e=>{
+      const r=stage.getBoundingClientRect(), u=(e.clientX-r.left)/r.width, v=(e.clientY-r.top)/r.height;
+      if(SET.motion==='off') return;
+      if(SET.motion==='full'){ tx=(u-.5)*2; ty=(v-.5)*2; kick(); }   // flat: no parallax/tilt, the slide stays straight
+      stage.style.setProperty('--gx',(u*1600).toFixed(1)+'px'); stage.style.setProperty('--gy',(v*900).toFixed(1)+'px');
+      stage.classList.add('hov');
+      for(let el=e.target.closest('.fx'); el; el=el.parentElement.closest('.fx')){
+        const b=el.getBoundingClientRect();
+        el.style.setProperty('--px',((e.clientX-b.left)/b.width*100).toFixed(1)+'%'); el.style.setProperty('--py',((e.clientY-b.top)/b.height*100).toFixed(1)+'%');
+      }
+    });
+    stage.addEventListener('pointerleave',()=>{ tx=0; ty=0; kick(); stage.classList.remove('hov'); });
+  }
+
+  stage.addEventListener('click',e=>{
+    const g=e.target.closest('[data-go]');
+    if(g){ step=+g.dataset.go; render(); startTimer(); return; }
+    if(e.target.closest('button,a')) return;
+    if(getSelection().toString()) return;
+    const fx=e.target.closest('.fx');
+    if(fx){ setSel(fx===selEl?null:fx); return; }
+    if(selEl){ setSel(null); return; }
+    /* a click on empty space never changes the slide: only the arrow buttons, the keyboard, a clicker or a swipe do */
+  });
+  document.getElementById('b-prev').addEventListener('click',prev);
+  document.getElementById('b-next').addEventListener('click',next);
+  document.getElementById('b-p').addEventListener('click',togglePanel);
+  document.getElementById('b-f').addEventListener('click',fullscreen);
+  stage.querySelectorAll('[data-copy]').forEach(b=>{const el=document.getElementById(b.dataset.copy); b.addEventListener('click',()=>copyText(el.textContent,b,el));});
+
+  try{ if(localStorage.getItem(CFG.storageKey)==='1') document.body.classList.add('presenter'); }catch(e){}
+  const m=/^#s(\d+)$/.exec(location.hash); if(m) i=Math.max(0,Math.min(total-1,(+m[1])-1));
+  window.addEventListener('hashchange',()=>{const mm=/^#s(\d+)$/.exec(location.hash); if(mm&&(+mm[1])-1!==i) go((+mm[1])-1);});
+  window.addEventListener('resize',fit);
+  fit(); render();
+
+  // local QA only: ?shot=N[&step=K] renders one slide; ?audit lists overflowing elements
+  const q=new URLSearchParams(location.search);
+  if(q.has('shot')||q.has('audit')) document.body.classList.add('qa');
+  if(q.has('shot')){ document.body.classList.remove('presenter'); document.getElementById('hint').hidden=true; document.getElementById('bar').hidden=true; scrub.hidden=true; document.querySelectorAll('.jump').forEach(b=>b.hidden=true); i=Math.max(0,Math.min(total-1,(+q.get('shot'))-1)); step=q.has('step')?+q.get('step'):maxS(slides[i]); fit(); render(); }
+  if(q.has('audit')){
+    const out=[];
+    slides.forEach((s,k)=>{
+      i=k; step=maxS(s); render();
+      const sr=stage.getBoundingClientRect(), sc=sr.width/1600;
+      s.querySelectorAll('*').forEach(el=>{
+        if(el.closest('.foot,template,svg')||el.classList.contains('art')||el.classList.contains('amb')||el.classList.contains('marker')) return;
+        const r=el.getBoundingClientRect(); if(!r.width&&!r.height) return;
+        const b=(r.bottom-sr.top)/sc, rt=(r.right-sr.left)/sc, tp=(r.top-sr.top)/sc, lf=(r.left-sr.left)/sc;
+        const cut=(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+2)&&getComputedStyle(el).overflow!=='visible';
+        if(b>812||rt>1520||lf<80||tp<52||cut) out.push('s'+(k+1)+' '+el.tagName.toLowerCase()+'.'+[...el.classList].join('.')+' top='+Math.round(tp)+' bottom='+Math.round(b)+' left='+Math.round(lf)+' right='+Math.round(rt)+(cut?' CLIPPED':'')+' "'+(el.textContent||'').trim().slice(0,40)+'"');
+      });
+    });
+    const pre=document.createElement('pre'); pre.id='audit'; pre.textContent=out.length?out.join('\n'):'AUDIT OK'; document.body.appendChild(pre);
+  }
+})();
+
+</script>
+<script>document.addEventListener('click',function(e){var b=e.target.closest('.cpb');if(!b)return;e.stopPropagation();navigator.clipboard.writeText(b.parentElement.querySelector('.cpt').textContent).then(function(){b.textContent='Скопійовано';b.classList.add('done');setTimeout(function(){b.textContent='Копіювати';b.classList.remove('done')},1500)})},true)</script>
+</body>
+</html>
