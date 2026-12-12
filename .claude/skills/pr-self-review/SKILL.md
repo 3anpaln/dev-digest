@@ -7,6 +7,8 @@ metadata:
 
 # PR Self Review
 
+## Review workflow
+
 From the repository root, run `node scripts/pr-self-review.mjs --base origin/main`, substituting the intended target. This reviews the proposed commit tree and any pending index and working-tree changes. Inspect a finding in the exact revision named in the report. Check the whole file, relevant caller, schema or configuration before accepting a missing import, broken contract or ownership failure.
 
 Report the verdict, covered files and skills, unresolved critical findings, and any incomplete checks. A critical requires a changed behavior, evidence and an actionable fix. Style preferences belong under suggestions. One confirmed critical blocks the candidate. An unavailable reviewer or incomplete file review requires another run. Recheck the original evidence when addressing a blocker.

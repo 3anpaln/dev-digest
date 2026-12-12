@@ -5,6 +5,8 @@ description: Record verified, reusable DevDigest engineering lessons with dates 
 
 # Engineering insights
 
+## Workflow
+
 1. **Select a lesson someone can use.** At wrap-up, revisit surprises, user corrections, non-obvious references or requirements, and decisions from the task. Ask: “In what situation would someone who missed this task do something differently because of this note?” Skip routine activity, facts obvious from the referenced code, and candidates with no concrete answer.
 2. **Find its owner.** Follow the applicable `AGENTS.md` instructions for the files involved and resolve their insights link relative to that guide. For example, [reviewer-core/AGENTS.md](../../../reviewer-core/AGENTS.md) leads to [reviewer-core/insights.md](../../../reviewer-core/insights.md) for engine behavior. If several packages were involved, place each lesson where a future maintainer would look for it. Use the [root insights](../../../insights.md) for a lesson about the interaction itself. Record each lesson once.
 3. **Compare by meaning.** Read the destination, including later corrections. Compare the situation, recommended action, and rationale against the closest existing entry. Skip a paraphrase or another instance of an already documented lesson. If new evidence changes when the advice applies or what someone should do, identify that difference. For example, an existing note that a readiness probe can pass before seeding already covers a report that the workspace route failed after a successful probe.
