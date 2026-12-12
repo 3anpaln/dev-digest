@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - '.claude/**'
-      - 'CLAUDE.md'
+      - 'AGENTS.md'
       - 'evals/**'
   workflow_dispatch:
 

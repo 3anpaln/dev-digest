@@ -235,7 +235,7 @@ workflow cases:
 ### GitHub Actions
 
 The [Evals workflow](../.github/workflows/evals.yml) runs on pull requests that touch
-`.claude/**`, `CLAUDE.md`, or `evals/**`. The `changes` job selects suites with
+`.claude/**`, `AGENTS.md`, or `evals/**`. The `changes` job selects suites with
 `scripts/ci-detect.mjs` and logs any changed skills or agents without evals. A manual
 run selects all suites.
 
