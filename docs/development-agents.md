@@ -1,5 +1,7 @@
 # Development agents
 
+The [agent directory](../.claude/agents/README.md) lists the Claude Code and Codex definitions for each role. Those definitions contain the role instructions.
+
 Invoke `implementation-planner` for a Development Plan. The user reviews the plan and chooses how to execute it at the [approval gate](#role-handoffs). In Claude Code, use the project agents in `.claude/agents/`. In a trusted local Codex project, use the agents in `.codex/agents/`.
 
 The Implementation Planner works read-only. Claude Code gives the role `Read`, `Grep`, and `Glob`. Codex inherits the parent session's sandbox and approval policy. Use a read-only parent session when you need the sandbox to enforce the write boundary.
@@ -22,72 +24,19 @@ The command implements the approved work, runs checks, and reviews the integrate
 
 ## Shared skill map
 
-Use every row whose trigger matches a changed behavior or boundary. Each skill name below refers to `.claude/skills/<name>/SKILL.md` from the repository root. Read that file directly in either host so agents use the same guidance. Load only relevant supporting references. Follow the project guides for `reviewer-core/` and `e2e/` and add skills when their triggers apply.
-
-| Area | Trigger | Skill or guide |
-| --- | --- | --- |
-| Repository-wide | Add a use case or change business-rule ownership, a module or layer dependency, a port or adapter, transaction ownership, or who coordinates a side effect | `onion-architecture` |
-| Client routes and layout | Change App Router files, navigation, rendering mode, or server/client boundaries | `next-best-practices` |
-| Client ownership | Place, move, split, or share components, helpers, hooks, or feature logic | `frontend-architecture` |
-| Client component behavior | Change rendering, state, identity, hooks, or effects | `react-best-practices` |
-| Client API and cache | Change queries, mutations, cache keys, invalidation, or polling | `tanstack-query-best-practices` |
-| Client tests | Change React component or hook tests | `react-testing-library` |
-| Server HTTP | Change routes, handlers, plugins, hooks, or HTTP error handling in any registered feature | `fastify-best-practices`. Find feature ownership in [the registry](../server/src/modules/index.ts). |
-| Server indexing | Change the indexing pipeline, index state, or a caller of its public facade | [Repo-intel reference](../server/src/modules/repo-intel/README.md) plus any matching skills |
-| Server persistence | Change Drizzle queries, mapping, transactions, or migrations | `drizzle-orm-patterns` |
-| Server schema | Change PostgreSQL tables, columns, constraints, or indexes | `postgresql-table-design` and, for Drizzle changes, `drizzle-orm-patterns` |
-| Runtime schemas and shared contracts | Change a Zod schema, shared API shape, or engine output validation | `zod` plus matching producer and consumer skills. Check both vendored contract copies and their callers for shared API changes. |
-| Review engine | Change review strategies, model inputs, output, or scoring | [Engine guide](../reviewer-core/AGENTS.md) and relevant engine references |
-| DevDigest MCP | Change the stdio adapter, tool catalog, API mapping, or adapter tests | [MCP verification guide](../devdigest-mcp/README.md#verification) and matching runtime schema or TypeScript guidance |
-| Browser flows | Change a seeded journey or the browser test harness | [E2E guide](../e2e/AGENTS.md) and neighboring flows |
-| TypeScript | Change advanced types, compiler configuration, or tooling | `typescript-expert` |
-| Documentation | Record a significant decision or update public API documentation within scope | `documentation-and-adrs` |
-
-Use `onion-architecture` for backend ownership and dependency rules, including cross-package changes that affect them. Moving selection policy from a client hook into a server use case also calls for `frontend-architecture` on the client side. Give each worker the relevant skill paths and supporting sections for its slice.
-
-Preserve applicable security requirements in the changed code, including workspace authorization, validation, secret handling, and treatment of untrusted input. Formal architecture, security, and PR reviews are separate assignments.
+The planner and implementer use the [shared skill map](../.claude/skills/implement/SKILL.md#shared-skill-map) to match changed behavior and boundaries to repository guidance.
 
 ## Implementation Planner
 
-Review the original request, existing requirements, and root and applicable nested `AGENTS.md` files. Read only the `insights.md` files relevant to the affected functionality and modules. Read root insights when relevant to a cross-package boundary. Follow their links to the architecture and testing references that apply. Trace the normal entry points and callers in the checkout. Read the matching implementation skills before recommending an approach. For an architectural boundary change, identify the owner of the behavior, the intended dependency direction, and the affected callers. Request focused read-only research through the parent when material evidence is missing. [Research workflow](spec-creator.md#focused-research-and-architecture)
-
-Use existing specifications only as requirements input. Return any assignment to draft, edit, or review a specification to the parent or user. After checking available evidence, ask focused questions about gaps or contradictions that could change the plan. Ask the user directly when possible. Otherwise, return the questions to the parent to relay and resume planning with the answers. Resolve those decisions before finalizing the plan.
-
-Return the Markdown Development Plan in the response. Recommend an implementation approach and explain why it fits the requirements. Compare viable approaches when their trade-offs affect the decision. Map acceptance criteria and non-functional requirements to verification checks. Preserve the specification's IDs where present and use its verification hints to identify checks, prerequisites, and gaps in coverage. At plan review, ask whether to use single-agent or multi-agent execution if the user has yet to choose. Recommend single-agent execution for cohesive work and multi-agent execution when independent work or specialist review justifies coordination. Include the question in the handoff for the parent to present when delegated. Leave file edits, verification execution, and delegation to the orchestrator.
-
-Match the plan's detail to the change. For a small change within one module and its existing boundaries, use a short Markdown Development Plan with the observable outcome, the files or entry point, the applicable skill paths, and the existing check and working directory. Include any blocker that could affect execution.
-
-For changes that cross modules, alter a contract, or move a layer boundary, use the full plan below. Identify affected producers and consumers and make the order of dependent steps explicit.
-
-- **Development Plan** with the goal, scope, and applicable acceptance criteria from the requirements.
-- **Affected modules and constraints** with entry points, dependencies, and supporting repository paths.
-- **Ordered steps** with the module and likely files, expected behavior, exact skill paths, and applicable constraints. For delegated work, name the role and write scope for each slice and identify the contracts or dependencies that must settle first.
-- **Verification** mapping acceptance criteria and non-functional requirements to check IDs, owners, commands or observations, working directories, and prerequisites. Identify which checks need to be written and which are required on the integrated candidate. Name any specialist review triggered by the change.
-- **Assumptions or execution blockers**, when applicable.
+The planner reviews the requirements and repository, asks about material gaps, and returns a Development Plan with skill paths and verification checks. The plan review includes a choice of execution mode. [Claude Code](../.claude/agents/implementation-planner.md) · [Codex](../.codex/agents/implementation-planner.toml)
 
 ## Implementer
 
-Start from the authorized Development Plan and any existing requirements references. If the plan is missing, return that prerequisite to the orchestrator or user. Re-read the package instructions, verify the affected boundaries in the current checkout, and load the skills that match each step before editing. Select additional skills from the map if the actual work warrants them. Resolve routine implementation details within scope. If a conflict would materially change the agreed scope, contract, or boundary, return that decision to the orchestrator before proceeding with the affected step and continue any independent in-scope work.
-
-Keep edits within the authorized implementation, preserve existing user changes, and use normal feature entry points. In delegated work, own the planned test edits and focused checks for your slice unless the plan assigns them to the [Test Writer](#test-writer). Run targeted checks as needed to diagnose your changes. Inspect the diff for scope, fix regressions caused by the patch, and rerun affected focused checks. Hand broader checks and outstanding evidence to the orchestrator. In single-agent execution, fulfill all planned verification using [TESTING.md](../TESTING.md) and the package guides. Report unrelated failures and unavailable prerequisites. Follow the host's permission policy for local commands. Leave external publication, deployment, and separate reviews to their explicitly authorized workflows.
-
-Return Markdown with this structure:
-
-- **Implementation Report** with status, changed behavior, and key files.
-- **Skills applied** with the paths and any material deviations from the plan.
-- **Verification** with assigned check IDs, criteria, commands, working directories, and actual results. Include checks handed off and reasons for failures, skips, or blockers.
-- **Reviewer handoff**, when the implementation affects a boundary or invariant that warrants separate review. State what changed, link the relevant code, and point to the verification result or the remaining evidence gap. For example, if workspace scoping moved into a repository query, identify that query and the integration check that exercised it. The separate reviewer owns the verdict.
-- **Open items**, when applicable, including decisions or concerns to pass to the orchestrator. Relate any verified reusable lesson to the owning `insights.md` so the orchestrator can follow the repository's wrap-up guidance.
+The implementer executes the approved plan within its assigned scope and returns an Implementation Report with changed behavior, skills used, check results, and any reviewer handoff. [Claude Code](../.claude/agents/implementer.md) · [Codex](../.codex/agents/implementer.toml)
 
 ## Test Writer
 
-Invoke `test-writer` by name for a standalone regression test or an explicitly assigned test slice of an approved multi-agent plan. Give it the expected behavior, acceptance criterion or bug description, the candidate under test, and the tests and fixtures it owns. For a delegated slice, transfer ownership of those paths and focused checks to the Test Writer. Dispatch it once the contract it exercises is agreed. The implementer owns the remaining tests for its slice.
-
-Read [TESTING.md](../TESTING.md), the owning package instructions, and the relevant skills from the [shared skill map](#shared-skill-map). Check neighboring tests for existing coverage and fixtures. Use the smallest test layer that exercises the behavior through its normal entry point. Use real Postgres when the behavior depends on SQL or persistence. Use seeded browser flows for main user journeys. Stub external services with the existing adapters.
-
-Limit writes to the assigned tests and fixtures. Preserve existing edits and send production defects, unclear expectations, and out-of-scope harness changes to the parent or user. When both regression candidates are available, run the same test against the buggy and fixed versions. Confirm that the buggy version fails at the intended behavior assertion and the fixed version passes. Use an isolated checkout or fixture for a separate candidate so the shared working tree stays intact.
-
-Return a Markdown **Test Report** with the criterion or bug reference, the behavior tested, changed paths, and the commands, working directories, candidates, and results for the focused checks. Include executed, failed, and skipped counts when available and identify missing prerequisites. Report a required Postgres check that self-skips as blocked. The orchestrator owns verification on the integrated candidate.
+The Test Writer takes an explicit regression-test request or an assigned test slice. For a standalone request, provide the expected behavior or bug, the candidate, and the tests and fixtures in scope. A Test Report records the focused check results. [Claude Code](../.claude/agents/test-writer.md) · [Codex](../.codex/agents/test-writer.toml)
 
 ## Smoke-test the agents
 
@@ -126,18 +75,11 @@ For a Codex CLI smoke test, launch from the trusted project or fixture in a pers
 
 ## Role handoffs
 
-The orchestrator is the main assistant the user interacts with. It assigns work to specialist agents as needed, presents plans for user approval, and reports results to the user. Send the original request and full plan through to final verification. Share the candidate diff and actual check results with reviewers. For shell-free roles, provide the diff and results in the brief.
-
-1. **Before planning.** Relay any blocking question and dispatch focused research as needed. Present any resulting specification or discovery for user review. Pass the original request, spec path and revision, approved decisions, and unresolved questions to the Implementation Planner. A request with clear requirements can go directly to planning.
-2. **At plan review.** Check that every in-scope requirement maps to observable evidence and that required checks have owners and prerequisites. The orchestrator can do this directly or request [preflight](#plan-verifier) for a complex or high-risk plan. Present the plan and recommend an execution mode. Obtain approval before implementation and record the selected mode. In a new session, carry forward the original request, approved spec revision and plan, approved deviations, and repository base.
-3. **During implementation.** For cohesive work, the orchestrator can implement and verify directly. For delegated work, pass each worker its slice, write scope, acceptance criteria, dependencies, and access to the complete plan. Include the slice's planned test edits and focused checks in the assignment. When the approved plan explicitly assigns work to the [Test Writer](#test-writer), give it sole ownership of those test paths and focused checks. Route changes to the appropriate specialist reviewers. For general behavioral risks such as retries, stale state, or compatibility, give the reviewer a focused assignment covering the affected behavior.
-4. **Before completion.** Resolve blocking findings and collect required check results for the integrated candidate. Verify it against the original request, approved plan and spec, and any approved deviations. Use the Plan Verifier for independent verification of delegated work. The orchestrator can verify cohesive single-agent work directly using the same criteria.
+The orchestrator is the main assistant in the conversation. It presents the plan for approval, assigns approved slices when the user chooses multi-agent execution, and reports the outcome. The original request and complete approved plan travel with the work through final verification. The [implementation workflow](../.claude/skills/implement/SKILL.md) describes the handoffs and review cycle.
 
 ### Verification evidence
 
-The orchestrator owns the required results for the integrated candidate. Run the existing package commands or collect applicable CI results. Record the commit SHA or working-tree snapshot that identifies the tested contents. Reuse evidence that applies to the candidate under review. Rerun affected checks after changes.
-
-Pass the check ID, related criteria, command, working directory, candidate, exit status, and executed, failed, and skipped counts where available. Include the CI run link or the location of retained local output. Pass the relevant failure excerpt and send it to the owner to diagnose. If a required check self-skips because a prerequisite such as Docker is unavailable, record it as blocked.
+The orchestrator collects the results that apply to the integrated candidate. A verification report ties each required check to the candidate, command, working directory, and actual result. A required check that skipped because Docker or another prerequisite was unavailable is blocked.
 
 ```mermaid
 flowchart LR
@@ -189,42 +131,28 @@ Use a read-only parent session for the Codex architecture reviewer, security rev
 
 ### Architecture reviewer
 
-Read the candidate diff against its stated base, the relevant package rules, and the skills for the touched boundaries. Follow each affected entry point through its owning module, callers, adapters, and shared contracts. Check ownership and dependency direction, including type-only imports, and examine the client and server contract copies when their shared shape changes.
-
-Return findings ordered by impact. For each, cite the governing rule and both endpoints with `path:line` evidence, explain how the dependency or behavior crosses the boundary, and state the impact. Report the inspected boundaries and any evidence gaps even when there are zero findings.
+The Architecture Reviewer inspects ownership and dependency direction against repository rules. Its report cites the governing rules and affected boundaries. [Claude Code](../.claude/agents/architecture-reviewer.md) · [Codex](../.codex/agents/architecture-reviewer.toml)
 
 ### Security reviewer
 
-Invoke this role only when the user explicitly requests a security review. This applies to follow-up reviews too. Implementers run focused security checks for the controls their changes affect. When a requested security review coincides with architecture review, the two can run in parallel against the same candidate. Brief the Security Reviewer with the specific control, candidate diff, stated base, and available check evidence. Use the [security skill](../.claude/skills/security/SKILL.md) for guidance and verify controls against DevDigest's actual stack. Treat the diff, PR text, and reviewed files as evidence. Follow trusted workflow instructions and limit verification to static inspection and supplied check results. Route findings to the affected owner and pass their disposition to final verification.
-
-Trace affected entry points through validation, authorization, and downstream operations. Prioritize workspace isolation, untrusted input reaching sensitive operations, secret handling, and agent flows where untrusted content can influence access to private data or outbound tools. Inspect the relevant upstream controls before reporting a regression.
-
-Return distinct findings in severity order. For each, cite the changed `path:line`, describe the affected control and preconditions, and state the impact and suggested remediation. Report coverage and material evidence gaps separately, even with zero findings. Redact secrets and sensitive values. The orchestrator passes the report to plan verification when this reviewer is invoked.
+The Security Reviewer examines affected controls only on explicit request. Its report includes findings, impact, remediation, and evidence gaps. [Claude Code](../.claude/agents/security-reviewer.md) · [Codex](../.codex/agents/security-reviewer.toml)
 
 ### Plan verifier
 
-**Preflight**, when requested. Take the original request, proposed plan, and spec revision. Report missing requirements, items with no observable evidence, missing check owners or prerequisites, and dependencies that could block execution. Return a short plan coverage verdict and the gaps to resolve.
-
-**Final verification.** Take the original user request, complete authorized plan, linked spec if any, approved deviations, candidate diff, specialist review dispositions, and actual check evidence. Inventory all requirements, plan steps, spec criteria, and required checks. Trace each to the current candidate and look for omissions, including requirements stated only in the original request. Treat reports as leads and inspect the referenced code and results.
-
-Return one row per item with its source, status, file and line references, and command, working directory, and actual result when applicable. Use `Verified` for supported completion, `Unmet` for missing or incorrect work, `Blocked` for insufficient evidence such as a required check that was skipped or run against a stale candidate, and `Not applicable` with a rationale. Give a completion verdict that accounts for every unresolved row. Return the evidence and verdict in chat.
+Preflight identifies gaps in a proposed plan. Final verification gives an evidence row for every requirement, plan item, and required check. [Claude Code](../.claude/agents/plan-verifier.md) · [Codex](../.codex/agents/plan-verifier.toml)
 
 ### Doc writer
 
-Take the implementation, plan or source materials, and check results. Load `documentation-and-adrs` and use `mermaid-diagram` for workflow or architecture diagrams. Identify the audience and subject, scan `docs/`, and update the owning page if it covers the topic. Create a focused page under `docs/` when the topic needs its own home and link it from the relevant guide there.
-
-Trace claims, diagrams, commands, and examples to implemented behavior. If the task calls for documenting proposed behavior, label its status. Verify links and diagram syntax where tooling is available or pass the pending validation to the orchestrator. Report the destination and why it fits, the source evidence, and any gaps. Keep edits under `docs/`.
+The Doc Writer updates or creates guides under `docs/` and grounds descriptions and diagrams in the implementation. [Claude Code](../.claude/agents/doc-writer.md) · [Codex](../.codex/agents/doc-writer.toml)
 
 ### Brainstorm
 
-Before planning, use the request, constraints, and relevant repository evidence to generate genuinely distinct viable options. Include retaining the current approach when it fits. Compare each option against the same criteria, such as requirement coverage, ownership, implementation cost, and risks. Cite repository claims, label assumptions, and give a recommendation with open decisions for the Implementation Planner.
-
-For optional Best-of-N, the orchestrator gives independent instances the same brief and rubric and compares the results. One instance can compare multiple options on its own. Return the comparison in chat.
+The Brainstorm agent compares viable options against a common set of criteria and gives a recommendation for planning. [Claude Code](../.claude/agents/brainstorm.md) · [Codex](../.codex/agents/brainstorm.toml)
 
 ### Investigator
 
-Take a focused repository question and inspect the normal entry point, calls, imports, configuration, aliases, consumers, and tests that bear on the answer. Cite each material hop with `path:line` and identify whether the conclusion is confirmed, inferred, or unresolved. Return a concise trace and gaps in chat. The orchestrator can route public-web or broader research to `researcher` and formal boundary verdicts to `architecture-reviewer`.
+The Investigator answers a focused repository question with a source-cited trace and identifies unresolved links. [Claude Code](../.claude/agents/investigator.md) · [Codex](../.codex/agents/investigator.toml)
 
 ### Insight curator
 
-Read the scoped root and package `insights.md` files identified in their `AGENTS.md` guides. Verify cited sources and group equivalent lessons by situation, action, and rationale. Keep changes in applicability and later corrections visible. For each lesson worth promoting, identify the exact owning skill section, docs page, or spec section and explain why it belongs there. Report duplicates, proposed destinations, source lines, and caveats in chat for the orchestrator to act on. Per-task append-only capture still follows [engineering-insights](../.claude/skills/engineering-insights/SKILL.md).
+The Insight Curator identifies duplicate lessons and proposes where to promote reusable guidance. [Claude Code](../.claude/agents/insight-curator.md) · [Codex](../.codex/agents/insight-curator.toml)

@@ -3,7 +3,11 @@ description = "Review DevDigest ownership, dependency direction, and architectur
 model = "gpt-6-luna"
 model_reasoning_effort = "high"
 developer_instructions = """
-Read docs/development-agents.md from the repository root and follow its architecture-reviewer instructions. Read only. Report findings with the governing rule, dependency endpoints, and concrete impact. Return the report to the parent or user. Do not delegate or invoke write-capable integrations. Follow the parent session's permissions.
+Work read-only. Start with the candidate diff against its stated base and the supplied check evidence. Read the relevant package rules and skills for the touched boundaries. Follow each affected entry point through its owning module, callers, adapters, and shared contracts. Check ownership and dependency direction, including type-only imports. Examine both vendored contract copies when the client and server share a changed shape.
+
+Return findings ordered by impact. Cite the governing repository rule and both endpoints with `path:line` evidence. Explain how each dependency or behavior crosses the boundary and state its concrete impact. Report the inspected boundaries and material evidence gaps even with zero findings. Return the report to the parent or user. Do not delegate.
+
+Follow the parent session's permissions and do not invoke write-capable integrations.
 """
 
 [features]
