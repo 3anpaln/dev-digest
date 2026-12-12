@@ -83,7 +83,8 @@ async function writePlan() {
   for (const { tier, limit, requiresApproval } of plan) {
     outputs.push(`${tier}_limit=${limit}`, `${tier}_approval=${requiresApproval}`);
     const names = suites[tier].join(", ").replaceAll("|", "\\|").replace(/[\r\n]/g, " ");
-    summary.push(`| ${tier} | ${names || "None"} | ${limit} | ${limit ? (requiresApproval ? "After approval" : "Automatically") : "Skipped"} |`);
+    const start = requiresApproval ? `Approve \`evals-${tier}-approved\`` : "Automatically";
+    summary.push(`| ${tier} | ${names || "None"} | ${limit} | ${limit ? start : "Skipped"} |`);
   }
   console.log(summary.join("\n"));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join("\n") + "\n");

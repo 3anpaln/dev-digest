@@ -70,7 +70,7 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skills != '[]') }}
     runs-on: ubuntu-latest
     environment:
-      name: ${{ (github.run_attempt != 1 || needs.changes.outputs.skills_approval == 'true') && 'evals-approved' || 'evals-automatic' }}
+      name: ${{ (github.run_attempt != 1 || needs.changes.outputs.skills_approval == 'true') && 'evals-skills-approved' || 'evals-automatic' }}
     defaults:
       run:
         working-directory: evals
@@ -107,7 +107,7 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.agents != '[]') }}
     runs-on: ubuntu-latest
     environment:
-      name: ${{ (github.run_attempt != 1 || needs.changes.outputs.agents_approval == 'true') && 'evals-approved' || 'evals-automatic' }}
+      name: ${{ (github.run_attempt != 1 || needs.changes.outputs.agents_approval == 'true') && 'evals-agents-approved' || 'evals-automatic' }}
     defaults:
       run:
         working-directory: evals
@@ -144,7 +144,7 @@ jobs:
     if: needs.changes.outputs.run_workflow == 'true'
     continue-on-error: true
     runs-on: ubuntu-latest
-    environment: evals-approved
+    environment: evals-workflow-approved
     defaults:
       run:
         working-directory: evals

@@ -246,13 +246,15 @@ from fork pull requests under the default settings.
 
 The run summary lists each selected suite and its OpenRouter request ceiling before
 any inference starts. Jobs get separate limits that add up to at most 10 automatic
-requests per PR update. Jobs that need more wait in the `evals-approved` environment.
-Review the limits in the run summary, then use **Review deployments** to approve them.
-Manual runs and reruns also wait for approval. The request counter includes retries
-and subagent requests and stops forwarding as soon as a job reaches its limit.
+requests per PR update. Jobs that need more wait for separate approvals in
+`evals-skills-approved`, `evals-agents-approved`, and `evals-workflow-approved`.
+Review each limit in the run summary, then select the jobs to approve under
+**Review deployments**. Manual runs and reruns also wait for approval. The request
+counter includes retries and subagent requests and stops forwarding at the job limit.
 
-For another repository, configure `evals-approved` with a required reviewer and set
-its environment variable `EVAL_BUDGET_APPROVAL` to `enabled`. Keep the repo-level
+For another repository, configure each approval environment with a required reviewer
+and set its environment variable `EVAL_BUDGET_APPROVAL` to `enabled`. Leave **Prevent
+self-review** off if the reviewer should approve their own runs. Keep the repo-level
 OpenRouter secret available to the capped automatic jobs. Each CI suite pairs its
 `*.eval.ts` file with a `*.cases.ts` file that exports its cases. Import fixture helpers
 directly from `src/artifacts/fixture.ts` so the planner can read cases outside Vitest.
