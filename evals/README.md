@@ -232,62 +232,37 @@ workflow cases:
 > Credentials (`*_API_KEY`, `*_TOKEN`, …) are also stripped from the child env, except the SDK's
 > own auth.
 
-### Wiring it into GitHub Actions (per-PR)
+### GitHub Actions
 
-The engine is CI-ready: bring the proxy up as a step, wait for it, run the tier, tear it down. Put
-the OpenRouter key in the repo's **Actions secrets** as `OPENROUTER_API_KEY` (Settings → Secrets and
-variables → Actions). Create `.github/workflows/<name>.yml` in your repo:
+The [Evals workflow](../.github/workflows/evals.yml) runs on pull requests that touch
+`.claude/**`, `AGENTS.md`, or `evals/**`. The `changes` job selects suites with
+`scripts/ci-detect.mjs` and logs any changed skills or agents without evals. A manual
+run selects all suites.
 
-```yaml
-name: evals
-on:
-  pull_request:
-    paths: ['evals/**', '.claude/**', 'CLAUDE.md']   # only when the harness/artifacts change
+Set the repository Actions secret `OPENROUTER_API_KEY`. Skill evals and their judge
+use `deepseek/deepseek-chat`. Agent and workflow runs use `anthropic/claude-haiku-4.5`.
+Tool-using cases connect through the Claude Agent SDK. GitHub withholds the secret
+from fork pull requests under the default settings.
 
-permissions:
-  contents: read
+The run summary lists each selected suite and its OpenRouter request ceiling before
+any inference starts. Jobs get separate limits that add up to at most 10 automatic
+requests per PR update. Jobs that need more wait for separate approvals in
+`evals-skills-approved`, `evals-agents-approved`, and `evals-workflow-approved`.
+Review each limit in the run summary, then select the jobs to approve under
+**Review deployments**. Manual runs and reruns also wait for approval. The request
+counter includes retries and subagent requests and stops forwarding at the job limit.
 
-jobs:
-  workflow-evals:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: evals
-    env:
-      EVAL_BACKEND: openrouter
-      OPENROUTER_BASE_URL: http://localhost:4000
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}   # repo Actions secret
-      EVAL_MODEL: google/gemini-2.5-flash
-      EVAL_JUDGE_MODEL: google/gemini-2.5-flash
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 10 }
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: evals/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
+For another repository, configure each approval environment with a required reviewer
+and set its environment variable `EVAL_BUDGET_APPROVAL` to `enabled`. Leave **Prevent
+self-review** off if the reviewer should approve their own runs. Keep the repo-level
+OpenRouter secret available to the capped automatic jobs. Each CI suite pairs its
+`*.eval.ts` file with a `*.cases.ts` file that exports its cases. Import fixture helpers
+directly from `src/artifacts/fixture.ts` so the planner can read cases outside Vitest.
 
-      # --- the engine ---
-      - run: docker compose -f proxy/docker-compose.yml up -d   # OPENROUTER_API_KEY from job env
-      - run: pnpm proxy:wait                                     # block until the proxy answers
-      - run: pnpm eval:workflow                                  # or eval:agents / eval:skills / eval
-      - if: failure()
-        run: docker compose -f proxy/docker-compose.yml logs --tail 100
-      - if: always()
-        run: docker compose -f proxy/docker-compose.yml down
-```
-
-Notes:
-- ubuntu runners ship Docker + `docker compose`, so no extra setup is needed.
-- The proxy container reads `OPENROUTER_API_KEY` straight from the job `env` (which is fed by the
-  secret) — you don't pass it to `docker compose` explicitly.
-- Because tool tiers cost real tokens, gate on `paths:` (only when the harness/artifacts change) and
-  keep the case count small. For a stricter gate, split into a required `eval:agents`/`eval:skills`
-  job and a non-blocking `eval:workflow` job (activation flakiness, above).
+Skill and agent failures fail the CI run. The workflow job is allowed to fail.
+GitHub enforces merge gates through branch protection or rulesets. A required job
+from a path-filtered workflow can stay pending on pull requests outside the filter.
+[GitHub required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks).
 
 ## Module layout — `src/` (the engine)
 

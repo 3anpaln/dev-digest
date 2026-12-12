@@ -47,7 +47,7 @@ export function subscriptionEnv(): Record<string, string> {
   if (EVAL_BACKEND === "openrouter") {
     const key = process.env.OPENROUTER_API_KEY;
     if (!key) throw new Error("EVAL_BACKEND=openrouter but OPENROUTER_API_KEY is not set");
-    env.ANTHROPIC_BASE_URL = (process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api").replace(/\/$/, "");
+    env.ANTHROPIC_BASE_URL = (process.env.EVAL_ANTHROPIC_BASE_URL ?? process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api").replace(/\/$/, "");
     env.ANTHROPIC_AUTH_TOKEN = key;
     env.ANTHROPIC_API_KEY = ""; // blank, not deleted — stops the SDK falling back to Anthropic auth
     return env;

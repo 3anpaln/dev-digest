@@ -1,0 +1,173 @@
+name: Evals
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - 'AGENTS.md'
+      - 'evals/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  EVAL_BACKEND: openrouter
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      run_workflow: ${{ steps.detect.outputs.run_workflow }}
+      skills_limit: ${{ steps.plan.outputs.skills_limit }}
+      agents_limit: ${{ steps.plan.outputs.agents_limit }}
+      workflow_limit: ${{ steps.plan.outputs.workflow_limit }}
+      skills_approval: ${{ steps.plan.outputs.skills_approval }}
+      agents_approval: ${{ steps.plan.outputs.agents_approval }}
+      workflow_approval: ${{ steps.plan.outputs.workflow_approval }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: detect
+        name: Detect changed eval suites
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed_files=$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" --)
+          else
+            changed_files=$(git ls-files -- evals/skills evals/agents evals/workflow)
+          fi
+          CHANGED_FILES="$changed_files" node evals/scripts/ci-detect.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+        working-directory: evals
+      - id: plan
+        name: Publish OpenRouter request limits
+        working-directory: evals
+        env:
+          CHANGED_SKILLS: ${{ steps.detect.outputs.skills }}
+          CHANGED_AGENTS: ${{ steps.detect.outputs.agents }}
+          RUN_WORKFLOW: ${{ steps.detect.outputs.run_workflow }}
+        run: pnpm exec tsx src/ci/budget-plan.ts
+
+  skills:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skills != '[]') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ (github.run_attempt != 1 || needs.changes.outputs.skills_approval == 'true') && 'evals-skills-approved' || 'evals-automatic' }}
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - name: Require successful change detection
+        if: needs.changes.result != 'success'
+        working-directory: .
+        run: exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Evaluate changed skills
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EVAL_MODEL: deepseek/deepseek-chat
+          EVAL_JUDGE_MODEL: deepseek/deepseek-chat
+          EVAL_SUITES: ${{ needs.changes.outputs.skills }}
+          EVAL_CALL_LIMIT: ${{ needs.changes.outputs.skills_limit }}
+          EVAL_APPROVAL_REQUIRED: ${{ github.run_attempt != 1 || needs.changes.outputs.skills_approval == 'true' }}
+          EVAL_BUDGET_APPROVAL: ${{ vars.EVAL_BUDGET_APPROVAL }}
+        run: pnpm exec tsx src/ci/run-budgeted.ts skills
+
+  agents:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.agents != '[]') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ (github.run_attempt != 1 || needs.changes.outputs.agents_approval == 'true') && 'evals-agents-approved' || 'evals-automatic' }}
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - name: Require successful change detection
+        if: needs.changes.result != 'success'
+        working-directory: .
+        run: exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Evaluate changed agents
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EVAL_MODEL: anthropic/claude-haiku-4.5
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          EVAL_SUITES: ${{ needs.changes.outputs.agents }}
+          EVAL_CALL_LIMIT: ${{ needs.changes.outputs.agents_limit }}
+          EVAL_APPROVAL_REQUIRED: ${{ github.run_attempt != 1 || needs.changes.outputs.agents_approval == 'true' }}
+          EVAL_BUDGET_APPROVAL: ${{ vars.EVAL_BUDGET_APPROVAL }}
+        run: pnpm exec tsx src/ci/run-budgeted.ts agents
+
+  workflow:
+    needs: changes
+    if: needs.changes.outputs.run_workflow == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    environment: evals-workflow-approved
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Evaluate the workflow
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EVAL_MODEL: anthropic/claude-haiku-4.5
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          CLAUDE_CODE_SUBAGENT_MODEL: anthropic/claude-haiku-4.5
+          EVAL_CALL_LIMIT: ${{ needs.changes.outputs.workflow_limit }}
+          EVAL_APPROVAL_REQUIRED: 'true'
+          EVAL_BUDGET_APPROVAL: ${{ vars.EVAL_BUDGET_APPROVAL }}
+        run: pnpm exec tsx src/ci/run-budgeted.ts workflow

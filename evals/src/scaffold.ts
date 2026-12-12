@@ -51,7 +51,7 @@ function casesTemplate(kind: "Skill" | "Agent"): string {
 
 // To inline a fixture file into a prompt, uncomment these two lines and drop the file in
 // fixtures/, then use fx("your-fixture.ext") inside a prompt string:
-//   import { fixtureReader } from "../../src/index.js";
+//   import { fixtureReader } from "../../src/artifacts/fixture.js";
 //   const fx = fixtureReader(import.meta.url);
 
 export const cases: ${kind}Case[] = [

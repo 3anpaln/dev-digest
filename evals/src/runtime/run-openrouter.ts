@@ -6,9 +6,8 @@
  * This mirrors reviewer-core/src/llm/openrouter.ts (same OpenAI-SDK-against-OpenRouter pattern) but
  * returns free text instead of structured JSON, which is what the skill-quality judge scores.
  *
- * It has NO tools, subagents, or skills — so it only fits content-only cases. agentTask and
- * workflowTask stay on the Claude Agent SDK (run-claude.ts), which is the only runtime that
- * produces the subagent/skill/file-read trace those tiers assert on.
+ * It handles content-only cases, including response-only agent cases. Tool-using agent and
+ * workflow cases use the Claude Agent SDK to capture subagent, skill, and file-read traces.
  */
 
 import OpenAI from "openai";

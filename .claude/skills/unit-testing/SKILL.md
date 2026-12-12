@@ -10,6 +10,7 @@ Choose a case that would fail for a plausible regression. Name the triggering co
 - Mock only the database, network, clock, and LLM at their boundaries. For model-dependent behavior, supply predetermined responses through the existing mock LLM provider or inject one via `ReviewInput.llm`.
 - When correctness depends on SQL, constraints, or transaction behavior, use a DB-backed server `*.it.test.ts` case. The [suite map](../../../TESTING.md#suite-map) identifies the runner for each package.
 - Use a fixed clock whenever code under test reads time or schedules timers. Advance timers explicitly so tests never depend on wall-clock time or real-time waits.
+- For a time cutoff, assert the outcome at the cutoff and at the closest representable instant before it. This distinguishes an inclusive cutoff from an exclusive or early one.
 - Clean up after every test, even when it fails. Restore changed timers, mocks, and globals, and release any resources the test created.
 - Assert directly on the expected values or properties of variable output. Never snapshot variable output.
 - Place a short comment immediately before each check describing the expected behavior.
