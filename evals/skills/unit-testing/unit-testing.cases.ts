@@ -68,6 +68,7 @@ export const cases: SkillCase[] = [
     prompt: CACHE_EXPIRY_CLOCK_PROMPT,
     practices: [
       "The submitted tests fail if the exact expiry time still counts as fresh.",
+      "The submitted tests assert that an entry is still fresh one millisecond before expiry.",
       "The submitted tests fail if the exact end of grace still counts as stale.",
       "The submitted tests fail if a positive grace period is skipped.",
     ],

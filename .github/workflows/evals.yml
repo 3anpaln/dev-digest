@@ -1,0 +1,142 @@
+name: Evals
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - 'CLAUDE.md'
+      - 'evals/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EVAL_BACKEND: openrouter
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      run_workflow: ${{ steps.detect.outputs.run_workflow }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: detect
+        name: Detect changed eval suites
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed_files=$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" --)
+          else
+            changed_files=$(git ls-files -- evals/skills evals/agents evals/workflow)
+          fi
+          CHANGED_FILES="$changed_files" node evals/scripts/ci-detect.mjs
+
+  skills:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skills != '[]') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - name: Require successful change detection
+        if: needs.changes.result != 'success'
+        working-directory: .
+        run: exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Evaluate changed skills
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EVAL_MODEL: deepseek/deepseek-chat
+          EVAL_JUDGE_MODEL: deepseek/deepseek-chat
+          CHANGED_SKILLS: ${{ needs.changes.outputs.skills }}
+        run: |
+          suites=$(jq -er '.[] | "skills/\(.)/"' <<< "$CHANGED_SKILLS")
+          mapfile -t filters <<< "$suites"
+          pnpm exec vitest run --no-file-parallelism "${filters[@]}"
+
+  agents:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.agents != '[]') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - name: Require successful change detection
+        if: needs.changes.result != 'success'
+        working-directory: .
+        run: exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Evaluate changed agents
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EVAL_MODEL: anthropic/claude-haiku-4.5
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          CHANGED_AGENTS: ${{ needs.changes.outputs.agents }}
+        run: |
+          suites=$(jq -er '.[] | "agents/\(.)/"' <<< "$CHANGED_AGENTS")
+          mapfile -t filters <<< "$suites"
+          pnpm exec vitest run --no-file-parallelism "${filters[@]}"
+
+  workflow:
+    needs: changes
+    if: needs.changes.outputs.run_workflow == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Evaluate the workflow
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EVAL_MODEL: anthropic/claude-haiku-4.5
+          EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+          CLAUDE_CODE_SUBAGENT_MODEL: anthropic/claude-haiku-4.5
+        run: pnpm exec vitest run --no-file-parallelism workflow/
