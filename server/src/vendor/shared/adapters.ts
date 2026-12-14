@@ -27,6 +27,7 @@ export const ModelInfo = z.object({
   /** Separate provider input/output caps, when available. */
   inputLimit: z.number().int().positive().nullish(),
   maxOutputTokens: z.number().int().positive().nullish(),
+  structuredOutput: z.boolean().optional(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 
@@ -217,7 +218,14 @@ export interface DiffHunk {
 
 export interface UnifiedDiff {
   raw: string;
-  files: { path: string; additions: number; deletions: number; hunks: DiffHunk[] }[];
+  files: {
+    path: string;
+    additions: number;
+    deletions: number;
+    hunks: DiffHunk[];
+    /** Bounds of this file's patch in the original diff text. */
+    rawRange?: [start: number, end: number];
+  }[];
 }
 
 export interface BlameLine {

@@ -1,0 +1,35 @@
+{
+  "requestId": "e811e19b-adf4-4b5e-9610-b48cd78113cf",
+  "experiment": {
+    "id": "9be0da92-9330-4ee6-8b0e-0f083dd57792",
+    "status": "stopped",
+    "reason": "A live provider request or experiment step failed.",
+    "settings": {
+      "maxCostUsd": 1,
+      "maxRequests": 10,
+      "model": {
+        "provider": "openrouter",
+        "model": "deepseek/deepseek-v4-flash"
+      }
+    },
+    "createdAt": "2026-12-13T23:06:26.346Z",
+    "completedAt": "2026-12-13T23:06:36.130Z",
+    "requestedSets": 1,
+    "datasetVersion": "2d0af6747a661e6cda412240e260506f8d07a3a7591e96eff5506ae20a7b336d",
+    "scorerVersion": "location-v2",
+    "attempts": [
+      {
+        "set": 1,
+        "condition": "baseline",
+        "state": "charged",
+        "boundUsd": 0.00070947,
+        "costUsd": 0.0001792,
+        "dispatched": true,
+        "tokensIn": 512,
+        "tokensOut": 1024,
+        "costSource": "provider"
+      }
+    ],
+    "results": []
+  }
+}

@@ -58,6 +58,18 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("dismiss");
   });
 
+  it.each([
+    { accepted_at: "2026-12-14", dismissed_at: null, eligible: true, shown: true },
+    { accepted_at: null, dismissed_at: "2026-12-14", eligible: true, shown: true },
+    { accepted_at: null, dismissed_at: null, eligible: true, shown: false },
+    { accepted_at: "2026-12-14", dismissed_at: null, eligible: false, shown: false },
+  ])("offers conversion only with a disposition and an eligible source agent ($shown)", ({
+    accepted_at, dismissed_at, eligible, shown,
+  }) => {
+    renderWithIntl(<FindingCard f={{ ...FINDING, accepted_at, dismissed_at }} defaultExpanded evalEligible={eligible} />);
+    expect(Boolean(screen.queryByRole("button", { name: "Turn into eval case" }))).toBe(shown);
+  });
+
   it("updates focus without conflicting border styles", () => {
     const error = vi.spyOn(console, "error");
     const card = (focused: boolean) => (

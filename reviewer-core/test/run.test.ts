@@ -59,6 +59,7 @@ describe('reviewPullRequest (engine)', () => {
 
     expect(outcome.mode).toBe('single-pass');
     expect(outcome.grounding).toBe('1/2 passed');
+    expect(outcome.groundingCounts).toEqual({ kept: 1, dropped: 1 });
     expect(outcome.review.findings).toHaveLength(1);
     expect(outcome.review.findings[0]!.start_line).toBe(11);
     expect(outcome.dropped).toHaveLength(1);
@@ -67,6 +68,19 @@ describe('reviewPullRequest (engine)', () => {
     expect(outcome.review.score).toBe(65);
     // progress is surfaced (server bridges this onto SSE; runner logs it)
     expect(events.some((m) => m.includes('Citation grounding'))).toBe(true);
+  });
+
+  it('drops a same-file citation with endpoints outside the safe integer range', async () => {
+    const finding = { ...fixture.findings[1]!, start_line: 1e25, end_line: 1e25 };
+    const llm = new MockLLMProvider('openai', { structured: { ...fixture, findings: [finding] } });
+    const outcome = await reviewPullRequest({
+      systemPrompt: 'Review changes',
+      model: 'gpt-4.1',
+      diff: await new MockGitClient().diff(),
+      llm,
+    });
+    expect(outcome.review.findings).toEqual([]);
+    expect(outcome.groundingCounts).toEqual({ kept: 0, dropped: 1 });
   });
 
   it.each(['single-pass', 'map-reduce'] as const)('applies supported intent after grounding in %s', async (strategy) => {

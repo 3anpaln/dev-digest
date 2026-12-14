@@ -7,9 +7,10 @@ import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
-import { loadDiff } from './diff-loader.js';
+import { loadReviewDiff, type ReviewDiffRevision } from './diff-loader.js';
 import { reviewUsage, UsageCollector, type UsageStage } from './model-usage.js';
 import { resolveReviewContext, type RunAttachment } from './project-context.js';
+import { saveReviewReplayEvidence } from './replay-evidence.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -103,12 +104,13 @@ export class ReviewRunExecutor {
     };
 
     let diff: UnifiedDiff;
+    let diffRevision: ReviewDiffRevision | undefined;
     const launchBaseSha = pull.baseSha;
     try {
       pull = await this.container.intent.refreshPull(pull, repo);
-      diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
+      ({ diff, revision: diffRevision } = await runLog.step('Loading PR diff', () => loadReviewDiff(this.container, this.repo, workspaceId, pull, repo), {
         kind: 'tool',
-      });
+      }));
     } catch (err) {
       runLog.error(`Failed to load PR diff: ${(err as Error).message}`);
       await failAll(`Failed to load PR diff: ${(err as Error).message}`);
@@ -140,7 +142,7 @@ export class ReviewRunExecutor {
       );
       try {
         const outcome = await this.runOneAgent(
-          workspaceId, pull, repo, diff, job, runLog, launchBaseSha ?? pull.baseSha, intent, intentUsage,
+          workspaceId, pull, repo, diff, diffRevision, job, runLog, launchBaseSha ?? pull.baseSha, intent, intentUsage,
         );
         logger?.info(
           {
@@ -170,6 +172,7 @@ export class ReviewRunExecutor {
     pull: PullRow,
     repo: typeof schema.repos.$inferSelect,
     diff: UnifiedDiff,
+    diffRevision: ReviewDiffRevision | undefined,
     job: ReviewJob,
     parentLog: RunLogger,
     baseSha: string | null | undefined,
@@ -368,6 +371,28 @@ export class ReviewRunExecutor {
         // Query errors can contain model output which quotes the attached Markdown.
         throw new Error('Could not persist the review and its run trace.');
       });
+      const frozenContext = {
+        task, callers: callersDigest, repoMap,
+        intent: intent && {
+          summary: intent.summary, in_scope: intent.in_scope, out_of_scope: intent.out_of_scope,
+          confidence: intent.confidence,
+        },
+        projectContext: context?.documents.map(({ path, content }) => ({ path, content })),
+      };
+      try {
+        const stored = diffRevision && await saveReviewReplayEvidence(this.container.db, runId, {
+          rawDiff: diff.raw,
+          metadata: {
+            title: pull.title, description: pull.body ?? undefined, prId: pull.id,
+            repoId: pull.repoId, number: pull.number, ...diffRevision,
+          },
+          context: frozenContext,
+          omissions: Object.entries(frozenContext).filter(([, item]) => !item).map(([key]) => key),
+        }, skills.map(({ id }) => id));
+        if (!stored) runLog.info('Replay evidence requires a verified revision and a supported fixture');
+      } catch {
+        runLog.info('Replay evidence could not be stored for this review');
+      }
       runLog.result(`Persisted review ${result.review.id} with ${result.findings.length} finding(s)`);
       runLog.info('Run complete; trace persisted');
       this.container.runBus.complete(runId);

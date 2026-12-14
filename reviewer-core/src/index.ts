@@ -40,6 +40,8 @@ export { reduceReviews, sliceDiff } from './review/reduce.js';
 // The engine entry point: given (diff + resolved agent inputs + LLM) → grounded Review.
 export {
   reviewPullRequest,
+  planReview,
+  type ReviewPlanInput,
   DEFAULT_MAP_THRESHOLD_LINES,
   DEFAULT_REVIEW_MAX_RETRIES,
   PROJECT_CONTEXT_OUTPUT_TOKENS,
@@ -63,6 +65,7 @@ export {
 export {
   checkJsonSchemaInput,
   jsonSchemaInput,
+  jsonSchemaInputText,
   OpenRouterProvider,
   ReviewOpenAIClient,
   type OpenRouterProviderOptions,

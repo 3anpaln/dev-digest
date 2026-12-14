@@ -17,6 +17,7 @@ interface DiffTabProps {
   filesCount: number;
   files: PrFile[];
   findings: FindingRecord[];
+  evalReviewIds?: ReadonlySet<string>;
   revision: string;
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
@@ -123,7 +124,7 @@ function DiffGroup({ role, files, findingsByFile, getSeverityRank, viewerProps, 
   );
 }
 
-export function DiffTab({ prId, filesCount, files, findings, revision, canComment, order: controlledOrder, onOrderChange, target, missingTarget }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, findings, revision, canComment, order: controlledOrder, onOrderChange, target, missingTarget, evalReviewIds }: DiffTabProps) {
   const t = useTranslations("prReview.smartDiff");
   const brief = useTranslations("brief");
   const { data: comments } = usePrComments(prId);
@@ -186,6 +187,7 @@ export function DiffTab({ prId, filesCount, files, findings, revision, canCommen
       f={finding}
       defaultExpanded
       inline
+      evalEligible={evalReviewIds?.has(finding.review_id)}
       pending={findingAction.isPending}
       onAction={(action) => {
         if (!prId) return;
