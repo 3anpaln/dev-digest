@@ -18,7 +18,7 @@ DevDigest reviewers can accept or dismiss PR findings, and agent maintainers can
 
 Agents and skills each own their own cases. To evaluate a skill, the maintainer chooses a linked reviewer agent. The review uses that agent's saved prompt, strategy, and enabled skills with the selected eval model. The result belongs to the skill's dataset history.
 
-The designs also show single-case execution, Run on save, Run all agents, trends and date filtering, and configuration promotion. These are follow-up options. CI gates, external export, and semantic matching by topic or title belong to separate features.
+Run on save, Run all agents, trends and date filtering, and configuration promotion are follow-up options. CI gates, external export, and semantic matching by topic or title belong to separate features.
 
 The [L06 exercise and sensitivity verification](l06-eval-verification.md) follow the core implementation. Criteria moved to that draft retain their original IDs.
 
@@ -92,6 +92,12 @@ The [L06 exercise and sensitivity verification](l06-eval-verification.md) follow
 | AC-42 | The client and server shall expose identical Zod definitions for the Eval Pipeline contracts. | Vitest parity check against the actual vendored eval definitions and their referenced eval base schemas. Scope the check to eval symbols. |
 | AC-49 | When a user inspects a matched result, the studio shall show the expected location and actual finding side by side. | Component check with different expected and actual ranges and a finding title. Verify that the user can see what was credited. |
 | AC-50 | When a user opens recall metric help, the studio shall describe it as location recall based on file and line overlap. | Component check. The help text explains that location matching leaves the finding's explanation for the user to assess. |
+
+### Case selection and archive
+
+The case list shows each current result as Passed, Failed, or Unrun, with separate labels for drafts and archived cases. Each scored case links to its saved result and shows the score date. The latest run's frozen membership determines whether a case displays **Not in latest run**, even when that case has a score from an earlier run.
+
+All active cases start selected for a new run. A changed selection applies to the next run and resets after it starts. Preview and start use the same case IDs. Archiving removes a case from future runs while preserving saved evidence, and restoring returns the case to its prior state. Restore all archived cases in a baseline before replaying its frozen dataset.
 
 ### Matching and metric rules
 

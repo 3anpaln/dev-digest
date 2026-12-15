@@ -69,6 +69,7 @@ function offlineRun(provider: LLMProvider, systemPrompt: string, cases: EvalCase
   const runStore: EvalRunStore = {
     requireRole: async () => {}, ownerName: async () => agent.name,
     agent: async () => agent, activeCases: async () => cases,
+    hasArchivedCases: rejectOutbound,
     cases: rejectOutbound, eligibleAgents: rejectOutbound, run: rejectOutbound, runs: rejectOutbound,
     results: async () => results, existing: async () => undefined,
     async start(record) {

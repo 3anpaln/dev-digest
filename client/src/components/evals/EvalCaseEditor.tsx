@@ -40,7 +40,8 @@ function CaseForm({ owner, saved, onClose }: { owner: EvalDatasetOwner; saved?: 
   const confirmNotice = useRef<HTMLParagraphElement>(null);
   const confirmTrigger = useRef<HTMLButtonElement | null>(null);
   const restoreConfirmFocus = useRef(false);
-  const readOnly = Boolean(saved && (!saved.fixture || !saved.expectation || saved.state === "legacy"));
+  const archived = saved?.state === "archived";
+  const readOnly = Boolean(saved && (!saved.fixture || !saved.expectation || saved.state === "legacy" || archived));
 
   useEffect(() => {
     if (confirming) confirmNotice.current?.focus();
@@ -68,7 +69,7 @@ function CaseForm({ owner, saved, onClose }: { owner: EvalDatasetOwner; saved?: 
   return <form className={styles.stack} onSubmit={submit}>
     {saved && <p className={styles.muted}>Revision {saved.revision} · {saved.state}</p>}
     {saved?.source && <EvalCaseSource source={saved.source} metadata={saved.fixture?.metadata} />}
-    {readOnly && <p role="status">This case lacks verified replay evidence. It is excluded from new runs.</p>}
+    {readOnly && <p role="status">{archived ? "Restore this case to edit it." : "This case lacks verified replay evidence. It is excluded from new runs."}</p>}
     {saved?.legacy && <details>
       <summary>Legacy input and run history</summary>
       {saved.legacy.rawDiff && <pre className={styles.code}>{saved.legacy.rawDiff}</pre>}
@@ -100,7 +101,8 @@ function CaseForm({ owner, saved, onClose }: { owner: EvalDatasetOwner; saved?: 
       <pre className={styles.code}>{saved.fixture.rawDiff}</pre>
       {!!saved.fixture.omissions.length && <p className={styles.muted}>Unavailable context: {saved.fixture.omissions.join(", ")}</p>}
     </details>}
-    {!readOnly && <label>Notes<textarea value={notes} maxLength={4000} onChange={({ target }) => setNotes(target.value)} /></label>}
+    {(!readOnly || archived) && <label>Notes<textarea value={notes} readOnly={archived} maxLength={4000}
+      onChange={({ target }) => setNotes(target.value)} /></label>}
     {(error || write.error) && <EvalError message={error || write.error?.message || ""} />}
     {confirming ? <div className={styles.stack}>
       <p ref={confirmNotice} tabIndex={-1}>Confirm this saved draft so future runs score its expectation.</p>

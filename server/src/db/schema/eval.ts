@@ -20,7 +20,8 @@ export const evalCases = pgTable('eval_cases', {
   inputMeta: jsonb('input_meta'),
   expectedOutput: jsonb('expected_output'),
   notes: text('notes'),
-  state: text('state', { enum: ['legacy', 'draft', 'active'] }).notNull().default('legacy'),
+  state: text('state', { enum: ['legacy', 'draft', 'active', 'archived_legacy', 'archived_draft', 'archived_active'] })
+    .notNull().default('legacy'),
   revision: integer('revision').notNull().default(1),
   sourceFindingId: uuid('source_finding_id'),
   source: jsonb('source'),

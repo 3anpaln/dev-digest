@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { EvalExpectation, EvalFixture, EvalSource } from '@devdigest/shared';
-import type { EvalCaseDetail, EvalDatasetOwner, EvalFindingPreview } from '@devdigest/shared';
+import type { EvalCaseDetail, EvalCaseSummary, EvalDatasetOwner, EvalFindingPreview } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { AppError, NotFoundError, ValidationError } from '../../platform/errors.js';
@@ -18,12 +18,13 @@ function ownerPredicate(workspaceId: string, owner: EvalDatasetOwner) {
 
 type CaseSummaryRow = Omit<CaseRow, 'fixture' | 'inputDiff' | 'inputFiles' | 'inputMeta' | 'sourceFindingId'>;
 
-function caseSummary(row: CaseSummaryRow) {
+function caseSummary(row: CaseSummaryRow): EvalCaseSummary {
   const expectation = EvalExpectation.safeParse(row.expectedOutput);
   const source = EvalSource.safeParse(row.source);
+  const state = row.state === 'legacy' || row.state === 'active' || row.state === 'draft' ? row.state : 'archived';
   return {
     id: row.id, owner: { kind: row.ownerKind, id: row.ownerId }, name: row.name, revision: row.revision,
-    state: row.state, expectation: expectation.success ? expectation.data : null,
+    state, expectation: expectation.success ? expectation.data : null,
     source: source.success ? source.data : null,
     notes: row.notes, latest: null,
   };
@@ -32,7 +33,7 @@ function caseSummary(row: CaseSummaryRow) {
 function caseOutput(row: CaseSummaryRow & Pick<CaseRow, 'fixture'>): EvalCaseDetail {
   const parsed = EvalFixture.safeParse(row.fixture);
   const fixture = parsed.success ? parsed.data : null;
-  const state = row.source && !fixture?.metadata.revisionSource ? 'legacy' : row.state;
+  const state = row.source && !fixture?.metadata.revisionSource && !row.state.startsWith('archived_') ? 'legacy' : row.state;
   return { ...caseSummary({ ...row, state }), fixture };
 }
 
@@ -156,12 +157,24 @@ export class EvalCaseRepository implements EvalCaseStore {
     return this.revise(workspaceId, id, revision, { state: 'active' }, true);
   }
 
+  async archiveCase(workspaceId: string, id: string, revision: number, archived: boolean) {
+    const eligible = archived ? ['active', 'draft', 'legacy'] as const
+      : ['archived_active', 'archived_draft', 'archived_legacy'] as const;
+    // Keep the previous lifecycle state and preserve the scored content revision.
+    const state = archived ? sql`'archived_' || ${evalCase.state}` : sql`substring(${evalCase.state} from 10)`;
+    const [row] = await this.db.update(evalCase).set({ state })
+      .where(and(eq(evalCase.workspaceId, workspaceId), eq(evalCase.id, id), eq(evalCase.revision, revision),
+        inArray(evalCase.state, eligible))).returning();
+    if (!row) throw new AppError('eval_case_conflict', 'This case changed. Reload it before saving.', 409);
+    return caseOutput(row);
+  }
+
   async caseDetail(workspaceId: string, id: string) {
     const [row] = await this.db.select().from(evalCase)
       .where(and(eq(evalCase.workspaceId, workspaceId), eq(evalCase.id, id)));
     if (!row) throw new NotFoundError('Eval case not found.');
     const detail = caseOutput(row);
-    if (row.state !== 'legacy') return detail;
+    if (row.state !== 'legacy' && row.state !== 'archived_legacy') return detail;
     const entries = await this.db.select().from(t.evalRuns).where(eq(t.evalRuns.caseId, row.id))
       .orderBy(desc(t.evalRuns.ranAt), desc(t.evalRuns.id)).limit(20);
     return {
@@ -184,16 +197,26 @@ export class EvalCaseRepository implements EvalCaseStore {
     return rows.map(caseOutput);
   }
 
+  async hasArchivedCases(workspaceId: string, owner: EvalDatasetOwner, ids: string[]) {
+    if (!ids.length) return false;
+    const [archived] = await this.db.select({ id: evalCase.id }).from(evalCase)
+      .where(and(ownerPredicate(workspaceId, owner), inArray(evalCase.id, ids),
+        inArray(evalCase.state, ['archived_active', 'archived_draft', 'archived_legacy']))).limit(1);
+    return Boolean(archived);
+  }
+
   async cases(workspaceId: string, owner: EvalDatasetOwner) {
     const rows = await this.db.select({
       id: evalCase.id, workspaceId: evalCase.workspaceId, ownerId: evalCase.ownerId, ownerKind: evalCase.ownerKind,
       name: evalCase.name, revision: evalCase.revision,
-      state: sql<CaseRow['state']>`case when ${replayUnverified} then 'legacy' else ${evalCase.state} end`,
+      state: sql<CaseRow['state']>`case when ${replayUnverified} and ${evalCase.state} in ('active', 'draft')
+        then 'legacy' else ${evalCase.state} end`,
       expectedOutput: evalCase.expectedOutput, source: evalCase.source, notes: evalCase.notes,
     }).from(evalCase).where(ownerPredicate(workspaceId, owner)).orderBy(asc(evalCase.name), asc(evalCase.id));
-    const latest = await this.db.execute<{ case_id: string; run_id: string; revision: number; passed: boolean }>(sql `
+    const latest = await this.db.execute<{ case_id: string; run_id: string; revision: number; passed: boolean; ran_at: string }>(sql `
       select distinct on (outcome->>'caseId') outcome->>'caseId' as case_id, run.id as run_id,
-        (outcome->>'revision')::int as revision, (outcome->>'passed')::boolean as passed
+        (outcome->>'revision')::int as revision, (outcome->>'passed')::boolean as passed,
+        coalesce(run.completed_at, run.started_at, run.created_at)::text as ran_at
       from ${t.evalDatasetRuns} run
       join ${t.evalRunResults} result on result.run_id = run.id
       cross join lateral jsonb_array_elements(result.result->'outcomes') outcome
@@ -203,11 +226,24 @@ export class EvalCaseRepository implements EvalCaseStore {
         and run.status = 'completed'
       order by outcome->>'caseId', ((outcome->>'revision')::int = current_case.revision) desc, run.created_at desc, run.id desc
     `);
+    const [lastRun] = await this.db.execute<{ case_ids: string[] }>(sql`
+      select array(
+        select label->>'id'
+        from jsonb_array_elements(run.snapshot->'dataset'->'inputs') input
+        cross join lateral jsonb_array_elements(input->'cases') label
+      ) as case_ids
+      from ${t.evalDatasetRuns} run
+      where run.workspace_id = ${workspaceId} and run.owner_id = ${owner.id} and run.owner_kind = ${owner.kind}
+      order by run.created_at desc, run.id desc limit 1
+    `);
+    const included = lastRun && new Set(lastRun.case_ids);
     const caseResults = new Map(latest.map((result) => [result.case_id, result]));
     return rows.map((row) => {
       const data = caseSummary(row);
       const result = caseResults.get(row.id);
-      return { ...data, latest: result ? { runId: result.run_id, revision: result.revision, passed: result.passed } : null };
+      return { ...data, inLatestRun: included?.has(row.id), latest: result
+        ? { runId: result.run_id, revision: result.revision, passed: result.passed, ranAt: new Date(result.ran_at).toISOString() }
+        : null };
     });
   }
 }

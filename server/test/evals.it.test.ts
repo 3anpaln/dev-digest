@@ -144,7 +144,7 @@ integration('SPEC-04 eval persistence and HTTP lifecycle', () => {
     return response.json<{ id: string; revision: string }>();
   }
 
-  it('seeds a runnable General Reviewer dataset with both expectation types and preserves edits on reseed', async () => {
+  it('upgrades the original reviewer fixtures and runs eight cases without overwriting customized labels', async () => {
     const db = pg.handle.db;
     const [reviewer] = await db.select().from(t.agents)
       .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, 'General Reviewer')));
@@ -158,11 +158,28 @@ integration('SPEC-04 eval persistence and HTTP lifecycle', () => {
       expect(before).toHaveLength(8);
       expect(before.filter((item) => item.state === 'active' && item.expectation?.kind === 'must_find')).toHaveLength(4);
       expect(before.filter((item) => item.state === 'active' && item.expectation?.kind === 'must_not_flag')).toHaveLength(4);
-      await db.update(t.evalCases).set({ name: 'Edited seed case' }).where(eq(t.evalCases.id, before[0]!.id));
+      expect(before.every((item) => item.notes?.length)).toBe(true);
+      const upgrade = before.find((item) => item.name === 'Wait for report persistence before responding')!;
+      const customized = before.find((item) => item.name === 'Parallel reads of independent catalogs are valid')!;
+      const oldDiff = [
+        'diff --git a/src/invoice.ts b/src/invoice.ts', '--- a/src/invoice.ts', '+++ b/src/invoice.ts', '@@ -1,2 +1,2 @@',
+        '-export const net = (subtotal: number, credit: number) => subtotal - credit;', '-export const decimalPlaces = 2;',
+        '+export const net = (subtotal: number, credit: number) => subtotal + credit;', '+export const decimalPlaces = 3;',
+      ].join('\n');
+      await db.update(t.evalCases).set({
+        name: 'Invoice credits reduce the total', inputDiff: oldDiff, revision: 2, notes: 'Original case notes',
+        expectedOutput: { kind: 'must_find', file: 'src/invoice.ts', startLine: 1, endLine: 1 },
+        fixture: { rawDiff: oldDiff, metadata: {}, context: {}, omissions: [] },
+      }).where(eq(t.evalCases.id, upgrade.id));
+      await db.update(t.evalCases).set({ name: 'Edited seed case' }).where(eq(t.evalCases.id, customized.id));
+      await seed(db);
       await seed(db);
       const after = (await app.inject({ url })).json<EvalCaseDetail[]>();
       expect(after).toHaveLength(8);
-      expect(after.find(({ id }) => id === before[0]!.id)?.name).toBe('Edited seed case');
+      expect(after.find(({ id }) => id === customized.id)?.name).toBe('Edited seed case');
+      expect(after.find(({ id }) => id === upgrade.id)).toMatchObject({
+        name: upgrade.name, revision: 3, expectation: upgrade.expectation, notes: upgrade.notes,
+      });
 
       const options = { owner };
       const preview = await previewRun(app, owner.id, options);
@@ -173,6 +190,66 @@ integration('SPEC-04 eval persistence and HTTP lifecycle', () => {
           status: 'completed', metrics: { casesPassed: 4, casesScored: 8, missed: 4, forbidden: 0 },
         });
       });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('scores only selected cases and archives and restores cases without losing run evidence', async () => {
+    const app = await appWith(new MockLLMProvider('openai', {
+      models, structured: { verdict: 'approve', summary: 'No findings', score: 100, findings: [] },
+    }));
+    try {
+      const skill = await createSharedSkill(app, 'Selectable dataset', 'Check the changed code.');
+      const owner = { kind: 'skill', id: skill.id } as const;
+      const [reviewer] = await pg.handle.db.insert(t.agents).values({
+        workspaceId, name: 'Selection reviewer', systemPrompt: 'Review selected inputs.',
+        provider: 'openai', model: 'gpt-4.1',
+      }).returning({ id: t.agents.id });
+      const executionId = reviewer!.id;
+      await pg.handle.db.insert(t.agentSkills).values({ agentId: executionId, skillId: skill.id });
+      const included = await createManualCase(app, owner, 'Included');
+      const omitted = await createManualCase(app, owner, 'Omitted');
+      const list = async () => (await app.inject({ url: '/eval/cases?kind=skill&id=' + owner.id })).json<EvalCaseDetail[]>();
+      const options = { owner, caseIds: [included.id] };
+      const preview = await previewRun(app, executionId, options);
+      expect(preview.cases).toBe(1);
+      const runId = await startRun(app, executionId, preview, options);
+      await vi.waitFor(async () => {
+        expect(await readRun(app, runId)).toMatchObject({ status: 'completed', caseCount: 1 });
+      });
+      expect(await list()).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: included.id, inLatestRun: true,
+          latest: { runId, revision: included.revision, passed: true, ranAt: expect.any(String) } }),
+        expect.objectContaining({ id: omitted.id, inLatestRun: false, latest: null }),
+      ]));
+      const nextOptions = { owner, caseIds: [omitted.id] };
+      const next = await startRun(app, executionId, await previewRun(app, executionId, nextOptions), nextOptions);
+      await vi.waitFor(async () => {
+        expect(await readRun(app, next)).toMatchObject({ status: 'completed' });
+      });
+      expect((await list()).find(({ id }) => id === included.id)).toMatchObject({
+        inLatestRun: false, latest: { runId, passed: true },
+      });
+      const changeArchive = async (archived: boolean) => app.inject({
+        method: 'PATCH', url: '/eval/cases/' + included.id + '/archive',
+        payload: { archived, revision: included.revision },
+      });
+      expect((await changeArchive(true)).json()).toMatchObject({ state: 'archived', revision: included.revision });
+      expect((await previewRun(app, executionId, { owner })).cases).toBe(1);
+      const invalid = await app.inject({ method: 'POST', url: startUrl(executionId) + '/preview', payload: options });
+      expect(invalid.statusCode).toBe(422);
+      const replayOptions = { owner, baselineId: runId };
+      const replayBlocked = await app.inject({ method: 'POST', url: startUrl(executionId) + '/preview', payload: replayOptions });
+      expect(replayBlocked.statusCode).toBe(422);
+      expect(replayBlocked.body).toContain('Restore the archived cases');
+      expect(await readRun(app, runId)).toMatchObject({
+        results: [{ outcomes: [{ caseId: included.id, passed: true }] }],
+      });
+      expect((await changeArchive(false)).json()).toMatchObject({ state: 'active', revision: included.revision });
+      expect((await previewRun(app, executionId, { owner })).cases).toBe(2);
+      expect(await previewRun(app, executionId, replayOptions)).toMatchObject({ cases: 1, datasetVersion: preview.datasetVersion });
+      expect((await list()).find(({ id }) => id === included.id)?.latest?.runId).toBe(runId);
     } finally {
       await app.close();
     }

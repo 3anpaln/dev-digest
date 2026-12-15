@@ -82,6 +82,7 @@ export interface EvalCaseStore {
   createCase(workspaceId: string, owner: EvalDatasetOwner, values: CaseValues, fixture: EvalFixture): Promise<EvalCaseDetail>;
   editCase(workspaceId: string, id: string, values: CaseValues, revision: number): Promise<EvalCaseDetail>;
   confirmCase(workspaceId: string, id: string, revision: number): Promise<EvalCaseDetail>;
+  archiveCase(workspaceId: string, id: string, revision: number, archived: boolean): Promise<EvalCaseDetail>;
   caseDetail(workspaceId: string, id: string): Promise<EvalCaseDetail>;
   cases(workspaceId: string, owner: EvalDatasetOwner): Promise<EvalCaseSummary[]>;
 }
@@ -90,6 +91,7 @@ export interface EvalRunStore {
   ownerName(workspaceId: string, owner: EvalDatasetOwner): Promise<string>;
   cases(workspaceId: string, owner: EvalDatasetOwner): Promise<EvalCaseSummary[]>;
   activeCases(workspaceId: string, owner: EvalDatasetOwner): Promise<EvalCaseDetail[]>;
+  hasArchivedCases(workspaceId: string, owner: EvalDatasetOwner, ids: string[]): Promise<boolean>;
   agent(workspaceId: string, id: string): Promise<EvalAgent>;
   eligibleAgents(workspaceId: string, skillId: string): Promise<{ id: string; name: string }[]>;
   run(workspaceId: string, id: string): Promise<SavedEval>;

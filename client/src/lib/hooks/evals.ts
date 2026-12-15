@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  EvalCaseDetail, EvalCaseEdit, EvalCaseSummary, EvalConversion, EvalDatasetOwner, EvalDatasetRunDetail,
+  EvalCaseArchive, EvalCaseDetail, EvalCaseEdit, EvalCaseSummary, EvalConversion, EvalDatasetOwner, EvalDatasetRunDetail,
   EvalDatasetRunSummary, EvalFindingPreview, EvalManualCase, EvalRunOptions, EvalRunPage, EvalRunPreview, EvalRunStart,
 } from "@devdigest/shared";
 import type { z } from "zod";
@@ -93,7 +93,7 @@ export function useFindingEvalPreview(findingId: string | undefined) {
 
 type CaseWrite = { findingId: string; preview: z.infer<typeof EvalConversion> } |
   { manual: z.infer<typeof EvalManualCase> } | { id: string; edit: z.infer<typeof EvalCaseEdit> } |
-  { id: string; confirm: number };
+  { id: string; confirm: number } | { id: string; archive: z.infer<typeof EvalCaseArchive> };
 
 export function useSaveEvalCase() {
   const qc = useQueryClient();
@@ -103,6 +103,7 @@ export function useSaveEvalCase() {
       if ("findingId" in input) return api.post<EvalCaseDetail>("/findings/" + input.findingId + "/eval-cases", input.preview);
       if ("manual" in input) return api.post<EvalCaseDetail>("/eval/cases", input.manual);
       if ("edit" in input) return api.patch<EvalCaseDetail>("/eval/cases/" + input.id, input.edit);
+      if ("archive" in input) return api.patch<EvalCaseDetail>("/eval/cases/" + input.id + "/archive", input.archive);
       return api.post<EvalCaseDetail>("/eval/cases/" + input.id + "/confirm", { revision: input.confirm });
     },
     onSuccess: (saved) => {
@@ -125,6 +126,9 @@ export function useStartEvalRun(agentId: string) {
   return useMutation({
     mutationFn: (input: z.infer<typeof EvalRunStart>) =>
       api.post<EvalDatasetRunSummary>("/agents/" + agentId + "/eval-runs", input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["eval", workspace, "runs"] }),
+    onSuccess: (run) => Promise.all([
+      qc.invalidateQueries({ queryKey: ["eval", workspace, "runs"] }),
+      qc.invalidateQueries({ queryKey: ["eval", workspace, "cases", run.owner] }),
+    ]),
   });
 }

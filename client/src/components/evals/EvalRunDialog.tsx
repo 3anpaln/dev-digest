@@ -9,10 +9,11 @@ import { evalVersion, usd } from "./eval-format";
 import styles from "./evals.module.css";
 
 const modelKey = ({ provider, model }: { provider: string; model: string }) => provider + ":" + model;
-export function EvalRunDialog({ agentId, owner, baseline, onClose, onStarted }: {
+export function EvalRunDialog({ agentId, owner, baseline, caseIds, onClose, onStarted }: {
   agentId: string;
   owner: EvalDatasetOwner;
   baseline?: EvalDatasetRunSummary;
+  caseIds?: string[];
   onClose: () => void;
   onStarted: (id: string) => void;
 }) {
@@ -22,7 +23,7 @@ export function EvalRunDialog({ agentId, owner, baseline, onClose, onStarted }: 
   const [explicitModel, setExplicitModel] = useState<EvalModel>();
   const [allowRetry, setAllowRetry] = useState(false);
   const request = useRef<{ planId: string; requestId: string } | null>(null);
-  const options: EvalRunOptions = { owner, baselineId: baseline?.id, allowRetry,
+  const options: EvalRunOptions = { owner, baselineId: baseline?.id, caseIds, allowRetry,
     ...(choice === "saved" ? { useSavedModel: true } : {}),
     ...(explicitModel && { model: explicitModel }),
   };
@@ -36,8 +37,8 @@ export function EvalRunDialog({ agentId, owner, baseline, onClose, onStarted }: 
   }
 
   useEffect(() => {
-    loadPreview({ owner: { kind: owner.kind, id: owner.id }, baselineId: baseline?.id, allowRetry: false });
-  }, [loadPreview, owner.kind, owner.id, baseline?.id]);
+    loadPreview({ owner: { kind: owner.kind, id: owner.id }, baselineId: baseline?.id, caseIds, allowRetry: false });
+  }, [loadPreview, owner.kind, owner.id, baseline?.id, caseIds]);
 
   return <EvalDialog title={baseline ? "Replay baseline" : "Run evaluations"} onClose={onClose}>
     <label>Model for this run

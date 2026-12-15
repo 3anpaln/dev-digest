@@ -122,8 +122,8 @@ it("keeps an unlinked skill's cases and history readable and targets the selecte
   const initial = renderEval(<EvalPanel owner={skill} />);
   expect(await screen.findByText("Link this enabled skill to a reviewer to run its dataset.")).toBeVisible();
   expect(await screen.findByText("Existing fixture")).toBeVisible();
-  expect(screen.getByText("active · r2 · Unrun")).toBeVisible();
-  expect(screen.getByText("Earlier result (r1): Passed")).toBeVisible();
+  expect(screen.getByText("Unrun")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Earlier result (r1): Passed" })).toHaveAttribute("href", "/eval/runs/" + baselineId);
   expect(await screen.findByRole("table", { name: "Run history" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Run evals" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "New case" }));
@@ -144,6 +144,49 @@ it("keeps an unlinked skill's cases and history readable and targets the selecte
   fireEvent.click(run);
   expect(await screen.findByText("Effective model")).toHaveTextContent("anthropic/claude-next");
   expect(plans).toEqual([{ url: `/agents/${reviewerId}/eval-runs/preview`, options: { owner: skill, allowRetry: false } }]);
+});
+
+it("shows case results and previews only the checked cases", async () => {
+  const passed = { ...example, owner: agent, name: "Passing case", inLatestRun: true,
+    latest: { runId: baselineId, revision: example.revision, passed: true, ranAt: baseline.createdAt } };
+  const other = { ...example, owner: agent, id: reviewerId, name: "Previously failing case", inLatestRun: false,
+    latest: { runId: candidateId, revision: example.revision, passed: false } };
+  const previews: unknown[] = [];
+  const starts: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith("/workspace")) return Response.json({ workspaceId: "workspace" });
+    if (url.includes("/eval/runs?")) return Response.json({ runs: [], nextCursor: null });
+    if (url.includes("/eval/cases?")) return Response.json([passed, other]);
+    if (url.endsWith("/eval-runs/preview")) {
+      previews.push(JSON.parse(String(options?.body)));
+      return Response.json({ cases: 1, models: [], differences: [], configuration: candidate.configuration,
+        planId: "selection", datasetVersion: "selected", plannedRequests: 1, maxAttempts: 1 });
+    }
+    if (url.endsWith("/eval-runs")) {
+      starts.push(JSON.parse(String(options?.body)));
+      return Response.json({ ...candidate, owner: agent }, { status: 202 });
+    }
+    if (url.endsWith(candidateId)) return Response.json({ ...candidate, owner: agent });
+    throw new Error("Unexpected URL " + url);
+  }));
+  renderEval(<EvalPanel owner={agent} />);
+  const passing = await screen.findByRole("checkbox", { name: "Include Passing case in next run" });
+  const omitted = screen.getByRole("checkbox", { name: "Include Previously failing case in next run" });
+  expect(passing).toBeChecked();
+  expect(omitted).toBeChecked();
+  expect(screen.getByText("1/2 passing")).toBeVisible();
+  const row = within(screen.getByText("Previously failing case").closest("li")!);
+  expect(row.getByText("Failed")).toBeVisible();
+  expect(row.getByText("Not in latest run")).toBeVisible();
+  expect(row.getByRole("link", { name: "Last scored run" })).toHaveAttribute("href", "/eval/runs/" + candidateId);
+  fireEvent.click(omitted);
+  fireEvent.click(screen.getByRole("button", { name: "Run selected evals (1)" }));
+  await screen.findByText("Effective model");
+  expect(previews).toEqual([{ owner: agent, caseIds: [caseId], allowRetry: false }]);
+  fireEvent.click(screen.getByRole("button", { name: "Start eval run" }));
+  await screen.findByRole("dialog", { name: "Evaluation run" });
+  expect(starts).toEqual([expect.objectContaining({ options: previews[0], planId: "selection" })]);
+  expect(omitted).toBeChecked();
 });
 
 it("compares versions in chronological order, restores focus, and shows expected and actual case evidence", async () => {

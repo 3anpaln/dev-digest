@@ -75,17 +75,21 @@ export const EvalManualCase = caseFields.extend({
 });
 export const EvalCaseEdit = caseFields.extend({ revision: z.number().int().positive() });
 export const EvalCaseConfirm = z.object({ revision: z.number().int().positive() });
+export const EvalCaseArchive = EvalCaseConfirm.extend({ archived: z.boolean() });
 export const EvalConversion = z.object({ owner: EvalDatasetOwner, source: EvalSource });
 export const EvalCaseSummary = z.object({
   id: z.string().uuid(),
   owner: EvalDatasetOwner,
   name: z.string(),
   revision: z.number().int(),
-  state: z.enum(['draft', 'active', 'legacy']),
+  state: z.enum(['draft', 'active', 'legacy', 'archived']),
   expectation: EvalExpectation.nullable(),
   source: EvalSource.nullable(),
   notes: z.string().nullable(),
-  latest: z.object({ runId: z.string().uuid(), revision: z.number().int(), passed: z.boolean() }).nullable(),
+  inLatestRun: z.boolean().optional(),
+  latest: z.object({
+    runId: z.string().uuid(), revision: z.number().int(), passed: z.boolean(), ranAt: z.string().datetime().optional(),
+  }).nullable(),
 });
 export type EvalCaseSummary = z.infer<typeof EvalCaseSummary>;
 export const EvalCaseDetail = EvalCaseSummary.extend({
@@ -116,10 +120,13 @@ export type EvalModel = z.infer<typeof EvalModel>;
 export const EvalRunOptions = z.object({
   owner: EvalDatasetOwner.optional(),
   baselineId: z.string().uuid().optional(),
+  caseIds: z.array(z.string().uuid()).min(1).max(100)
+    .refine((ids) => new Set(ids).size === ids.length, 'Select each case only once').optional(),
   model: EvalModel.optional(),
   useSavedModel: z.boolean().optional(),
   allowRetry: z.boolean().default(false),
-}).refine((value) => !value.model || !value.useSavedModel, 'Select only one model');
+}).refine((value) => !value.model || !value.useSavedModel, 'Select only one model')
+  .refine((value) => !value.baselineId || !value.caseIds, 'Replay uses the exact saved dataset');
 export type EvalRunOptions = z.infer<typeof EvalRunOptions>;
 export const EvalRunStart = z.object({
   options: EvalRunOptions,

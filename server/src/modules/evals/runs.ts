@@ -23,7 +23,21 @@ export class EvalRuns {
     if (owner.kind === 'skill' && !agent.skills.some(({ id }) => id === owner.id)) {
       throw new ValidationError('Choose a reviewer linked to this enabled skill.');
     }
-    const dataset = earlier?.snapshot.dataset ?? buildEvalDataset(owner, ownerName, await this.store.activeCases(workspaceId, owner));
+    let dataset = earlier?.snapshot.dataset;
+    if (dataset) {
+      const baselineCases = dataset.inputs.flatMap(({ cases }) => cases.map(({ id }) => id));
+      if (await this.store.hasArchivedCases(workspaceId, owner, baselineCases)) {
+        throw new ValidationError('Restore the archived cases from this baseline before replaying it.');
+      }
+    } else {
+      const activeCases = await this.store.activeCases(workspaceId, owner);
+      const selected = options.caseIds && new Set(options.caseIds);
+      const cases = selected ? activeCases.filter(({ id }) => selected.has(id)) : activeCases;
+      if (selected && cases.length !== selected.size) {
+        throw new ValidationError('Some selected cases are no longer active in this dataset. Select cases again.');
+      }
+      dataset = buildEvalDataset(owner, ownerName, cases);
+    }
     return previewEvalRun(dataset, agent, await this.models.catalog(refreshModels), this.models, options, earlier?.snapshot);
   }
 

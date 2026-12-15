@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
-  EvalCaseConfirm, EvalCaseDetail, EvalCaseEdit, EvalCaseSummary, EvalConversion, EvalDatasetOwner,
+  EvalCaseArchive, EvalCaseConfirm, EvalCaseDetail, EvalCaseEdit, EvalCaseSummary, EvalConversion, EvalDatasetOwner,
   EvalDatasetRunDetail, EvalDatasetRunSummary, EvalFindingPreview, EvalManualCase, EvalRunOptions,
   EvalRunPage, EvalRunPreview, EvalRunStart, L06ExperimentView, L06Settings, L06SettingsView, L06Start,
 } from '@devdigest/shared';
@@ -31,6 +31,8 @@ export default async function evalRoutes(base: FastifyInstance) {
     async (req) => cases.edit(await actor(req), req.params.id, req.body));
   app.post('/eval/cases/:id/confirm', { schema: { params: IdParams, body: EvalCaseConfirm, response: { 200: EvalCaseDetail } } },
     async (req) => cases.confirm(await actor(req), req.params.id, req.body));
+  app.patch('/eval/cases/:id/archive', { schema: { params: IdParams, body: EvalCaseArchive, response: { 200: EvalCaseDetail } } },
+    async (req) => cases.archive(await actor(req), req.params.id, req.body));
   app.get('/skills/:id/eval-reviewers', { schema: { params: IdParams, response: {
     200: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   } } }, async (req) => runs.agents(await actor(req), req.params.id));

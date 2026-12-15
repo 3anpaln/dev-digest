@@ -1,5 +1,5 @@
 import type {
-  EvalCaseConfirm, EvalCaseEdit, EvalDatasetOwner, EvalExpectation, EvalFixture, EvalManualCase, EvalConversion,
+  EvalCaseArchive, EvalCaseConfirm, EvalCaseEdit, EvalDatasetOwner, EvalExpectation, EvalFixture, EvalManualCase, EvalConversion,
 } from '@devdigest/shared';
 import type { z } from 'zod';
 import { ValidationError } from '../../platform/errors.js';
@@ -86,5 +86,12 @@ export class EvalCases {
     if (existing.state === 'legacy') throw new ValidationError('This case does not have verified replay evidence.');
     await this.store.ownerName(actor.workspaceId, existing.owner);
     return this.store.confirmCase(actor.workspaceId, id, input.revision);
+  }
+
+  async archive(actor: EvalActor, id: string, input: z.infer<typeof EvalCaseArchive>) {
+    await this.store.requireRole(actor, true);
+    const existing = await this.store.caseDetail(actor.workspaceId, id);
+    await this.store.ownerName(actor.workspaceId, existing.owner);
+    return this.store.archiveCase(actor.workspaceId, id, input.revision, input.archived);
   }
 }
