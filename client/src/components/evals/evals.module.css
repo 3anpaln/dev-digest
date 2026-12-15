@@ -1,0 +1,70 @@
+.panel { display: grid; gap: 24px; min-width: 0; color: var(--text-primary); }
+.page { padding: 28px; max-width: 1200px; margin: 0 auto; }
+.heading, .dialogHeader, .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.heading { justify-content: space-between; }
+.panel h1, .panel h2, .panel h3, .dialog h2, .dialog h3 { margin: 0; }
+.panel h1 { font-size: 24px; }
+.panel h2 { font-size: 18px; }
+.panel h3, .dialog h3 { font-size: 15px; }
+.actions { justify-content: end; }
+.stack { display: grid; gap: 12px; min-width: 0; }
+.list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.row, .card {
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px;
+}
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row > div { min-width: 0; }
+.row p { margin: 4px 0 0; }
+.caseInfo { flex: 1 1 240px; }
+.caseCheckbox { width: 16px; height: 16px; accent-color: var(--accent); }
+.caseTitle, .caseMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.caseMeta { color: var(--text-secondary); font-size: 13px; }
+.caseStatus {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px;
+  background: var(--bg-hover); color: var(--text-secondary); font-size: 12px; font-weight: 650;
+}
+.caseStatus[data-status="Passed"] { background: var(--ok-bg); color: var(--ok); }
+.caseStatus[data-status="Failed"] { background: var(--crit-bg); color: var(--crit); }
+.caseStatus[data-status="Draft"] { background: var(--warn-bg); color: var(--warn); }
+.muted { color: var(--text-secondary); font-size: 13px; }
+.mono { font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
+.table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.table td, .table th { padding: 10px; border-bottom: 1px solid var(--border); }
+.table th { color: var(--text-secondary); }
+.scroller { overflow-x: auto; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 0; }
+.metrics dd { font-size: 19px; font-weight: 650; margin: 4px 0 0; }
+.metrics dt { color: var(--text-secondary); font-size: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.source { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; font-size: 13px; }
+.source dd { margin: 0; }
+.dialog {
+  background: var(--bg-elevated, var(--bg-surface)); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 12px; width: min(780px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: 0;
+}
+.dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.dialogHeader { justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--border); }
+.dialogHeader h2 { font-size: 18px; }
+.dialogBody { padding: 18px 20px; display: grid; gap: 12px; }
+.dialogBody p { margin: 0; }
+.dialogBody label, .panel label { font-size: 13px; }
+.dialogBody label:has(select), .dialogBody label:has(textarea), .dialogBody label:has(input:not([type="checkbox"])) {
+  display: grid; gap: 5px;
+}
+.dialogBody :is(select, input:not([type="checkbox"]), textarea), .panel select {
+  border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; color: inherit; background: var(--bg-primary);
+  max-width: 100%;
+}
+.dialogBody textarea { min-height: 82px; resize: vertical; }
+.code {
+  margin: 8px 0 0; padding: 10px; max-height: 310px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  border: 1px solid var(--border); border-radius: 6px; font: 12px/1.6 var(--font-mono, monospace);
+}
+.panel a, .dialog a { color: var(--accent); }
+.panel .dashboardLink {
+  padding: 5px 9px; border: 1px solid var(--border-strong); border-radius: 6px;
+  background: var(--bg-elevated); color: var(--text-primary); font-size: 12.5px;
+  font-weight: 500; line-height: 1.2; text-decoration: none;
+}
+.panel .dashboardLink:hover { background: var(--bg-hover); border-color: var(--text-muted); }
+.table caption { text-align: left; padding-bottom: 8px; font-weight: 650; }

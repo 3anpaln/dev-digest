@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Tabs } from "@devdigest/ui";
 import type { Agent, Provider } from "@devdigest/shared";
 import { AttachmentSelector } from "@/components/project-context/AttachmentSelector";
+import { EvalPanel } from "@/components/evals/EvalPanel";
 import { ConfigTab } from "./_components/ConfigTab";
 import { SkillsTab } from "./_components/SkillsTab";
 import { TABS } from "./constants";
@@ -46,6 +47,7 @@ function AgentPanels({ agent, tab, onTab }: EditorProps) {
             <AttachmentSelector targetType="agent" targetId={agent.id} provider={provider} model={model} skillIds={skillDraft ?? undefined} />
           </div>
         )}
+        {tab === "evals" && <EvalPanel owner={{ kind: "agent", id: agent.id }} />}
       </div>
     </div>
   );

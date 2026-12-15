@@ -33,6 +33,21 @@ export async function getPrFiles(
   return db.select().from(t.prFiles).where(eq(t.prFiles.prId, prId));
 }
 
+export async function getPrFileSnapshot(db: Db, workspaceId: string, prId: string) {
+  const rows = await db.select({
+    baseSha: t.pullRequests.snapshotBaseSha, headSha: t.pullRequests.snapshotHeadSha,
+    file: { path: t.prFiles.path, patch: t.prFiles.patch },
+  }).from(t.pullRequests)
+    .innerJoin(t.prFiles, eq(t.prFiles.prId, t.pullRequests.id))
+    .where(and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, prId)))
+    .orderBy(t.prFiles.path, t.prFiles.id);
+  return {
+    baseSha: rows[0]?.baseSha,
+    headSha: rows[0]?.headSha,
+    files: rows.map(({ file }) => file),
+  };
+}
+
 /**
  * Record the commit a review just ran against, so the PR list can derive
  * `reviewed` vs `needs_review` (head moved since the last review) vs `stale`.

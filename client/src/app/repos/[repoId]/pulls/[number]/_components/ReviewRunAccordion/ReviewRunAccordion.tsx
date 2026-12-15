@@ -156,6 +156,7 @@ export function ReviewRunAccordion({
             prId={prId}
             repoFullName={repoFullName}
             headSha={headSha}
+            evalEligible={Boolean(review.agent_id)}
           />
         </div>
       )}

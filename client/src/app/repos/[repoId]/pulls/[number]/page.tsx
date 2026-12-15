@@ -206,6 +206,7 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             findings={allFindings}
+            evalReviewIds={new Set(runs.filter((item) => item.agent_id).map((item) => item.id))}
             revision={[pr.base_sha, pr.head_sha, pr.updated_at].join(":")}
             canComment={pr.status === "open"}
             order={order?.prId === prId ? order.mode : "smartOrder"}

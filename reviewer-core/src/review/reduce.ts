@@ -55,18 +55,15 @@ export function reduceReviews(partials: Review[]): Review {
 }
 
 /** Extract the slice of the unified diff for a single file (for map chunks). */
-export function sliceDiff(diff: UnifiedDiff, path: string): string {
+export function sliceDiff(diff: UnifiedDiff, file: UnifiedDiff['files'][number]): string {
+  if (file.rawRange) return diff.raw.slice(...file.rawRange);
   const lines = diff.raw.split('\n');
   const out: string[] = [];
   let capture = false;
   for (const line of lines) {
-    if (line.startsWith('diff --git'))
-      capture = line.includes(`b/${path}`) || line.includes(` ${path}`);
+    if (line.startsWith('diff --git '))
+      capture = line.endsWith(` b/${file.path}`) || line.endsWith(` "b/${file.path}"`);
     if (capture) out.push(line);
   }
-  if (out.length > 0) return out.join('\n');
-  // fallback: synthesize from the file's hunks
-  const f = diff.files.find((x) => x.path === path);
-  if (!f) return diff.raw;
-  return `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}`;
+  return out.length ? out.join('\n') : diff.raw;
 }

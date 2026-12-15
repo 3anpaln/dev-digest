@@ -41,6 +41,11 @@ export function buildLineIndex(diff: UnifiedDiff): Map<string, Set<number>> {
 function rangeIntersects(lines: Set<number>, start: number, end: number): boolean {
   const lo = Math.min(start, end);
   const hi = Math.max(start, end);
+  if (!Number.isSafeInteger(lo) || !Number.isSafeInteger(hi)) return false;
+  if (hi - lo >= lines.size) {
+    for (const line of lines) if (line >= lo && line <= hi) return true;
+    return false;
+  }
   for (let n = lo; n <= hi; n++) if (lines.has(n)) return true;
   return false;
 }

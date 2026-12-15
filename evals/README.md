@@ -234,14 +234,18 @@ workflow cases:
 
 ### GitHub Actions
 
-The [Evals workflow](../.github/workflows/evals.yml) runs on pull requests that touch
-`.claude/**`, `AGENTS.md`, or `evals/**`. The `changes` job selects suites with
-`scripts/ci-detect.mjs` and logs any changed skills or agents without evals. A manual
-run selects all suites.
+The [Evals workflow](../.github/workflows/evals.yml) maps changes in `.claude/skills/`
+and `.agents/skills/` to the skill suite with the same name. It maps definitions in
+`.claude/agents/` and `.codex/agents/` to the agent suite with the same name.
+Agent definition changes, root and package `AGENTS.md` changes, and shared harness
+changes also select the workflow tier. The `changes` job reports any named skill or
+agent without a suite. A manual run selects all suites.
 
 Set the repository Actions secret `OPENROUTER_API_KEY`. Skill evals and their judge
 use `deepseek/deepseek-chat`. Agent and workflow runs use `anthropic/claude-haiku-4.5`.
-Tool-using cases connect through the Claude Agent SDK. GitHub withholds the secret
+CI runs the shared Claude artifact definitions and workflow through OpenRouter.
+Use the local Codex backend for Codex-specific behavior and link its run to the PR.
+Tool-using CI cases connect through the Claude Agent SDK. GitHub withholds the secret
 from fork pull requests under the default settings.
 
 The run summary lists each selected suite and its OpenRouter request ceiling before
@@ -260,6 +264,8 @@ OpenRouter secret available to the capped automatic jobs. Each CI suite pairs it
 directly from `src/artifacts/fixture.ts` so the planner can read cases outside Vitest.
 
 Skill and agent failures fail the CI run. The workflow job is allowed to fail.
+See the [recorded researcher and Test Writer runs](../docs/experiments/development-eval-runs.md)
+for the model, scored criteria, and definition diff.
 GitHub enforces merge gates through branch protection or rulesets. A required job
 from a path-filtered workflow can stay pending on pull requests outside the filter.
 [GitHub required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks).

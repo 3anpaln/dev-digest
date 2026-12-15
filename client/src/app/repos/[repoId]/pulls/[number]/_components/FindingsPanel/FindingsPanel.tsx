@@ -15,11 +15,13 @@ export function FindingsPanel({
   prId,
   repoFullName,
   headSha,
+  evalEligible,
 }: {
   findings: FindingRecord[];
   prId: string;
   repoFullName?: string | null;
   headSha?: string | null;
+  evalEligible?: boolean;
 }) {
   const t = useTranslations("prReview");
   const action = useFindingAction();
@@ -45,7 +47,8 @@ export function FindingsPanel({
   React.useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || shown.length === 0) return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || shown.length === 0 ||
+        (e.target instanceof Element && e.target.closest("dialog"))) return;
       if (e.key === "j") setFocusIdx((i) => Math.min(i + 1, shown.length - 1));
       else if (e.key === "k") setFocusIdx((i) => Math.max(i - 1, 0));
       else if (KEY_TO_ACTION[e.key] && shown[focusIdx]) {
@@ -111,6 +114,7 @@ export function FindingsPanel({
               pending={action.isPending}
               repoFullName={repoFullName}
               headSha={headSha}
+              evalEligible={evalEligible}
               onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
             />
           ))
