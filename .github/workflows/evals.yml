@@ -4,8 +4,12 @@ on:
   pull_request:
     paths:
       - '.claude/**'
+      - '.codex/**'
+      - '.agents/skills/**'
       - 'AGENTS.md'
+      - '**/AGENTS.md'
       - 'evals/**'
+      - '.github/workflows/evals.yml'
   workflow_dispatch:
 
 permissions:

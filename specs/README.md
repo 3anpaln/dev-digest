@@ -21,4 +21,5 @@ Use the [specification workflow](../docs/spec-creator.md) to draft new specifica
 - [PR Intent Layer](intent-layer.md)
 - [Smart Diff](smart-diff.md)
 - [PR Blast radius](blast-radius.md)
+- [Eval pipeline](eval-pipeline.md)
 - [L06 eval verification and sensitivity](l06-eval-verification.md) · [Experiment report](../docs/experiments/l06-prompt-sensitivity.md)

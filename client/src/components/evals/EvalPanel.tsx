@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@devdigest/ui";
 import type { EvalDatasetOwner, EvalDatasetRunSummary } from "@devdigest/shared";
@@ -12,11 +13,13 @@ import { CompareEvalRuns, EvalRunDetails, EvalRunTable, Metrics } from "./EvalRu
 import { evalLocation, expectationLabel } from "./eval-format";
 import styles from "./evals.module.css";
 
-export function EvalPanel({ owner }: { owner: EvalDatasetOwner }) {
-  return <EvalWorkspaceGate><OwnerEvals owner={owner} /></EvalWorkspaceGate>;
+export function EvalPanel({ owner, dashboard = false }: { owner: EvalDatasetOwner; dashboard?: boolean }) {
+  return <EvalWorkspaceGate>
+    <OwnerEvals key={owner.kind + ":" + owner.id} owner={owner} dashboard={dashboard} />
+  </EvalWorkspaceGate>;
 }
 
-function OwnerEvals({ owner }: { owner: EvalDatasetOwner }) {
+function OwnerEvals({ owner, dashboard }: { owner: EvalDatasetOwner; dashboard: boolean }) {
   const qc = useQueryClient();
   const history = useEvalRuns(owner);
   const runs = history.data?.pages.flatMap((page) => page.runs) ?? [];
@@ -45,7 +48,7 @@ function OwnerEvals({ owner }: { owner: EvalDatasetOwner }) {
 
   return <section className={styles.panel} aria-label="Evals">
     <div className={styles.heading}>
-      <h2>Evals</h2>
+      <h2>{dashboard ? "Run history" : "Evals"}</h2>
       <div className={styles.actions}>
         {owner.kind === "skill" && reviewers.data && reviewers.data.length > 0 && <label>Reviewer{" "}
           <select value={agentId} onChange={({ target }) => setAgent(target.value)}>
@@ -53,8 +56,10 @@ function OwnerEvals({ owner }: { owner: EvalDatasetOwner }) {
           </select>
         </label>}
         {owner.kind === "skill" && <Button type="button" size="sm" icon="Plus" onClick={() => setCase({})}>New case</Button>}
+        {owner.kind === "agent" && !dashboard &&
+          <Link className={styles.dashboardLink} href={"/eval/" + owner.id}>View full dashboard</Link>}
         <Button type="button" kind="primary" size="sm" icon="Play" disabled={!agentId || active || !cases.data?.some(({ state }) => state === "active")}
-          onClick={() => setRun({})}>Run evals</Button>
+          onClick={() => setRun({})}>{owner.kind === "agent" ? "Run all evals" : "Run evals"}</Button>
       </div>
     </div>
     {owner.kind === "skill" && reviewers.isSuccess && !reviewers.data.length && <p role="status">Link this enabled skill to a reviewer to run its dataset.</p>}
@@ -62,7 +67,7 @@ function OwnerEvals({ owner }: { owner: EvalDatasetOwner }) {
       <Button onClick={() => void reviewers.refetch()}>Retry</Button></p>}
     {active && <p role="status">An evaluation is queued or running.</p>}
     <Metrics value={lastCompleted?.metrics} />
-    <section className={styles.stack} aria-label="Eval cases">
+    {!dashboard && <section className={styles.stack} aria-label="Eval cases">
       <h3>Eval cases</h3>
       {cases.isPending && <p role="status">Loading cases…</p>}
       {cases.isError && <p role="alert">{cases.error.message}{" "}<Button onClick={() => void cases.refetch()}>Retry</Button></p>}
@@ -81,7 +86,11 @@ function OwnerEvals({ owner }: { owner: EvalDatasetOwner }) {
           {item.state === "draft" ? "Review draft" : "Open case"}
         </Button>
       </li>)}</ul>
-    </section>
+    </section>}
+    {dashboard && cases.isError && <p role="alert">{cases.error.message}{" "}
+      <Button onClick={() => void cases.refetch()}>Retry cases</Button></p>}
+    {dashboard && cases.isSuccess && !cases.data.some(({ state }) => state === "active") &&
+      <p className={styles.muted}>No active cases. Add or confirm cases in the agent’s Evals tab.</p>}
     <section className={styles.stack} aria-label="Run history">
       {history.isPending && <p role="status">Loading run history…</p>}
       {history.isError && <p role="alert">{history.error.message}{" "}<Button onClick={() => void history.refetch()}>Retry</Button></p>}

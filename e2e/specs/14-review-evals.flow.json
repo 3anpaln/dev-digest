@@ -92,13 +92,13 @@
     },
     {
       "cmd": [
-        "find",
-        "role",
-        "button",
-        "click",
-        "--name",
-        "Open case"
+        "eval",
+        "[...document.querySelectorAll('section[aria-label=\"Eval cases\"] li')].find(item => item.querySelector('strong').textContent === 'Sample location expectation').querySelector('button').focus()"
       ],
+      "label": "Focus the saved sample case"
+    },
+    {
+      "cmd": ["press", "Enter"],
       "label": "Inspect the saved case"
     },
     {
@@ -123,6 +123,34 @@
         "document.activeElement?.textContent === 'Open case'"
       ],
       "label": "Restore focus to the case action"
+    },
+    {
+      "cmd": ["find", "role", "button", "click", "--name", "Run all evals"],
+      "label": "Open the full agent dataset run preview"
+    },
+    {
+      "cmd": ["wait", "--fn", "[...document.querySelectorAll('dialog dt')].some(el => el.textContent === 'Cases' && el.nextElementSibling.textContent === '9')"],
+      "label": "Verify the demo seed and sample case are available in the run plan"
+    },
+    {
+      "cmd": ["press", "Escape"],
+      "label": "Dismiss the preview"
+    },
+    {
+      "cmd": ["find", "role", "link", "click", "--name", "View full dashboard"],
+      "label": "Open the agent's dedicated dashboard"
+    },
+    {
+      "cmd": ["wait", "--text", "General Reviewer evaluations"],
+      "label": "Load the agent dashboard at its own URL"
+    },
+    {
+      "cmd": ["reload"],
+      "label": "Reload the agent-scoped history"
+    },
+    {
+      "cmd": ["wait", "--fn", "location.pathname.startsWith('/eval/') && [...document.querySelectorAll('table tbody tr')].length === 2"],
+      "label": "Show only the two agent-owned runs"
     },
     {
       "cmd": [

@@ -144,6 +144,40 @@ integration('SPEC-04 eval persistence and HTTP lifecycle', () => {
     return response.json<{ id: string; revision: string }>();
   }
 
+  it('seeds a runnable General Reviewer dataset with both expectation types and preserves edits on reseed', async () => {
+    const db = pg.handle.db;
+    const [reviewer] = await db.select().from(t.agents)
+      .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, 'General Reviewer')));
+    const owner = { kind: 'agent', id: reviewer!.id } as const;
+    const url = '/eval/cases?kind=agent&id=' + owner.id;
+    const app = await appWith(new MockLLMProvider('openai', {
+      models, structured: { verdict: 'approve', summary: 'No findings', score: 100, findings: [] },
+    }));
+    try {
+      const before = (await app.inject({ url })).json<EvalCaseDetail[]>();
+      expect(before).toHaveLength(8);
+      expect(before.filter((item) => item.state === 'active' && item.expectation?.kind === 'must_find')).toHaveLength(4);
+      expect(before.filter((item) => item.state === 'active' && item.expectation?.kind === 'must_not_flag')).toHaveLength(4);
+      await db.update(t.evalCases).set({ name: 'Edited seed case' }).where(eq(t.evalCases.id, before[0]!.id));
+      await seed(db);
+      const after = (await app.inject({ url })).json<EvalCaseDetail[]>();
+      expect(after).toHaveLength(8);
+      expect(after.find(({ id }) => id === before[0]!.id)?.name).toBe('Edited seed case');
+
+      const options = { owner };
+      const preview = await previewRun(app, owner.id, options);
+      expect(preview).toMatchObject({ cases: 8, inputs: 4, plannedRequests: 4 });
+      const runId = await startRun(app, owner.id, preview, options);
+      await vi.waitFor(async () => {
+        expect(await readRun(app, runId)).toMatchObject({
+          status: 'completed', metrics: { casesPassed: 4, casesScored: 8, missed: 4, forbidden: 0 },
+        });
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
   it('saves finding-derived drafts, freezes case revisions, ranks eligible models and replays an exact baseline', async () => {
     const llm = new MockLLMProvider('openai', { structured, models: [
       ...models,
