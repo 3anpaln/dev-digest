@@ -90,6 +90,12 @@ export interface ReviewInput {
   task?: string;
   /** Override the structured-output retry budget. */
   maxRetries?: number;
+  /** Override provider transport retries independently of output repair. */
+  transportRetries?: number;
+  /** Total outbound attempts allowed per chunk, across both retry mechanisms. */
+  maxAttemptsPerChunk?: number;
+  /** Per-provider request timeout for bounded background runs. */
+  timeoutMs?: number;
   /** Override the map-reduce line threshold. */
   mapThresholdLines?: number;
   /**
@@ -116,6 +122,7 @@ export interface ReviewOutcome {
   review: Review;
   /** Human-readable grounding summary, e.g. "3/4 passed". */
   grounding: string;
+  groundingCounts: { kept: number; dropped: number };
   /** Findings dropped by grounding, with reasons (for logs / "never go silent"). */
   dropped: { finding: Finding; reason: string }[];
   /** Which path ran. */
@@ -139,12 +146,15 @@ function selectMode(strategy: ReviewStrategy, diff: UnifiedDiff, threshold: numb
   return totalLines > threshold && diff.files.length > 1 ? 'map-reduce' : 'single-pass';
 }
 
-export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutcome> {
+export type ReviewPlanInput = Pick<ReviewInput,
+  'systemPrompt' | 'model' | 'diff' | 'strategy' | 'skills' | 'memory' | 'specs' |
+  'projectContext' | 'callers' | 'repoMap' | 'prDescription' | 'intent' | 'task' | 'mapThresholdLines'
+>;
+
+/** Build the exact request messages and schema used by the review loop. */
+export function planReview(input: ReviewPlanInput) {
   const threshold = input.mapThresholdLines ?? DEFAULT_MAP_THRESHOLD_LINES;
-  const maxRetries = input.maxRetries ?? DEFAULT_REVIEW_MAX_RETRIES;
   const mode = selectMode(input.strategy ?? 'auto', input.diff, threshold);
-  const emit = (kind: RunEventKind, msg: string, data?: unknown) =>
-    input.onEvent?.({ kind, msg, data });
 
   const promptParts = {
     system: input.systemPrompt,
@@ -160,12 +170,28 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   };
 
   // Whole-diff assembly is the trace default; overwritten below for single-pass.
-  let assembly: PromptAssembly = assemblePrompt({ ...promptParts, diff: input.diff.raw }).assembly;
+  const assembly = assemblePrompt({ ...promptParts, diff: input.diff.raw }).assembly;
 
   const chunks =
     mode === 'map-reduce'
-      ? input.diff.files.map((f) => ({ label: f.path, diffText: sliceDiff(input.diff, f.path) }))
+      ? input.diff.files.map((file) => ({ label: file.path, diffText: sliceDiff(input.diff, file) }))
       : [{ label: 'all files', diffText: input.diff.raw }];
+
+  const filterScope = hasExplicitScope(input.intent);
+  const schema = filterScope ? ScopedReviewSchema : ReviewSchema;
+  return {
+    assembly, mode, filterScope, schema,
+    chunks: chunks.map(({ label, diffText }) => ({ label, ...assemblePrompt({ ...promptParts, diff: diffText }) })),
+  };
+}
+
+export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutcome> {
+  const plan = planReview(input);
+  const { chunks, mode, filterScope } = plan;
+  let assembly: PromptAssembly = plan.assembly;
+  const maxRetries = input.maxRetries ?? DEFAULT_REVIEW_MAX_RETRIES;
+  const emit = (kind: RunEventKind, msg: string, data?: unknown) =>
+    input.onEvent?.({ kind, msg, data });
 
   emit(
     'info',
@@ -175,7 +201,6 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   );
 
   const partials: Review[] = [];
-  const filterScope = hasExplicitScope(input.intent);
   const outsideScope = new Set<Finding>();
   let tokensIn = 0;
   let tokensOut = 0;
@@ -184,25 +209,35 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   let attemptId = 0;
 
   function requestFor(chunk: (typeof chunks)[number]) {
-    const assembled = assemblePrompt({ ...promptParts, diff: chunk.diffText });
+    let dispatched = 0;
     const request: StructuredRequest<ScopedReview> = {
       model: input.model,
-      schema: filterScope ? ScopedReviewSchema : ReviewSchema,
+      schema: plan.schema,
       schemaName: 'Review',
       checkCancelled: input.checkCancelled,
       checkInputBudget: input.checkInputBudget,
-      ...(input.onAttemptDispatch && { onAttemptDispatch: () => input.onAttemptDispatch?.(assembled.assembly) }),
+      ...((input.onAttemptDispatch || input.maxAttemptsPerChunk !== undefined) && {
+        onAttemptDispatch: () => {
+          if (input.maxAttemptsPerChunk !== undefined && dispatched >= input.maxAttemptsPerChunk) {
+            throw new Error('Provider attempt allowance exhausted');
+          }
+          input.onAttemptDispatch?.(chunk.assembly);
+          dispatched++;
+        },
+      }),
       onAttemptUsage: input.onAttemptUsage,
       onAttemptCost: (usd) => {
         const usage = { attempt_id: String(++attemptId), cost_usd: usd };
         emit('result', 'Model attempt usage', { usage });
       },
-      messages: assembled.messages,
+      messages: chunk.messages,
       maxRetries,
+      ...(input.transportRetries !== undefined && { transportRetries: input.transportRetries }),
+      ...(input.timeoutMs !== undefined && { timeoutMs: input.timeoutMs }),
       ...(input.maxOutputTokens !== undefined && { maxTokens: input.maxOutputTokens }),
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     };
-    return { request, assembly: assembled.assembly };
+    return { request, assembly: chunk.assembly };
   }
 
   if (input.checkInputBudget) {
@@ -287,6 +322,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   return {
     review,
     grounding,
+    groundingCounts: { kept: ground.kept.length, dropped: ground.dropped.length },
     dropped: ground.dropped,
     mode,
     assembly,

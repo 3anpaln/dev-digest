@@ -6,6 +6,7 @@ import { Badge, Button, Icon, Markdown, Tabs, Toggle } from "@devdigest/ui";
 import type { EditableSkill } from "@devdigest/shared";
 import { AppShell } from "../../../components/app-shell";
 import { AttachmentSelector } from "@/components/project-context/AttachmentSelector";
+import { EvalPanel } from "@/components/evals/EvalPanel";
 import { SKILL_TYPES, SkillTypeBadge } from "../../../components/SkillTypeBadge";
 import { ApiError } from "../../../lib/api";
 import { useSaveSkill, useSkillCardAction, useSkills, type SkillFields } from "../../../lib/hooks/skills";
@@ -233,7 +234,7 @@ export function SkillsLibrary() {
                   <Markdown skipHtml>{skill.body}</Markdown>
                 </div>
               </section>}
-              {tab === "evals" && <section><h3>Evals</h3><p className={styles.hint}>No evaluation cases yet.</p></section>}
+              {tab === "evals" && skill && <EvalPanel key={skill.id} owner={{ kind: "skill", id: skill.id }} />}
               {tab === "stats" && skill && <SkillStats id={skill.id} enabled={skill.enabled} />}
               {tab === "versions" && skill && <SkillHistory key={skill.id} skill={skill} hasDraft={hasDraft} />}
             </div>

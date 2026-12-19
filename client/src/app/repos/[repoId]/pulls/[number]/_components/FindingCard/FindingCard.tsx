@@ -22,6 +22,8 @@ import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
 import { lineLabel } from "./helpers";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
 import { s } from "./styles";
+import { FindingEvalCaseDialog } from "@/components/evals/FindingEvalCaseDialog";
+import { REVIEW_CURRENT_REVISION_ID } from "../RunReviewDropdown/constants";
 
 export function FindingCard({
   f,
@@ -32,6 +34,7 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  evalEligible,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -41,9 +44,11 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  evalEligible?: boolean;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
+  const [evalOpen, setEvalOpen] = React.useState(false);
   const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
   const fileHref =
     repoFullName && headSha
@@ -81,7 +86,12 @@ export function FindingCard({
             <ConfidenceNum value={f.confidence} />
           </span>
         </span>
-        <Icon.ChevronDown size={16} style={s.chevron(expanded)} aria-hidden />
+        {inline ? <Icon.ChevronDown size={16} style={s.chevron(expanded)} aria-hidden /> :
+          <Button kind="ghost" size="sm" type="button" aria-label={expanded ? "Collapse finding" : "Expand finding"}
+            aria-expanded={expanded} onClick={(event) => {
+              event.stopPropagation();
+              setExpanded((value) => !value);
+            }}><Icon.ChevronDown size={16} style={s.chevron(expanded)} aria-hidden /></Button>}
       </Header>
 
       {expanded && (
@@ -119,9 +129,15 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {muted && evalEligible && <Button
+              kind="ghost" size="sm" icon="FlaskConical" type="button" disabled={pending}
+              onClick={() => setEvalOpen(true)}
+            >Turn into eval case</Button>}
           </div>
         </div>
       )}
+      {evalOpen && <FindingEvalCaseDialog findingId={f.id} reviewHref={"#" + REVIEW_CURRENT_REVISION_ID}
+        onClose={() => setEvalOpen(false)} />}
     </div>
   );
 }

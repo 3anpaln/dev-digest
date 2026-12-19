@@ -8,6 +8,7 @@ import { PrBrief, type OnboardingTour, type RunTrace } from '@devdigest/shared';
 import { createDb } from '../../src/db/client.js';
 import * as schema from '../../src/db/schema.js';
 import { INDEXER_VERSION } from '../../src/modules/repo-intel/constants.js';
+import { seedEvalBrowserFixture } from './evals-e2e.js';
 
 const exec = promisify(execFile);
 const path = 'specs/architecture.md';
@@ -140,6 +141,9 @@ async function seedBrowserData(databaseUrl: string, checkout: string, baseSha: s
       };
       await tx.insert(schema.runTraces).values({ runId, trace })
         .onConflictDoUpdate({ target: schema.runTraces.runId, set: { trace } });
+      await seedEvalBrowserFixture(tx, repo.workspaceId, agent, {
+        runId, prId: pull.id, repoId: repo.id, number: pull.number, title: pull.title, baseSha, headSha: pull.headSha,
+      });
     });
   } finally {
     await handle.close();

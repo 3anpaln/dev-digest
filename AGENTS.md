@@ -15,6 +15,17 @@ Read the linked package instructions before editing that package. Run the comman
 
 From the root, run `bash scripts/dev.sh` for the full stack. Use pnpm 10 for the client and server to match CI.
 
+| Eval commands | Directory | Command |
+| --- | --- | --- |
+| Seed the General Reviewer dataset | `server/` | `pnpm db:migrate`, then `pnpm db:seed` |
+| Verify the product scorer and prompt sensitivity offline | `server/` | `pnpm verify:l06` |
+| Evaluate a development skill | `evals/` | `pnpm run eval:skills <name>` |
+| Evaluate a development agent | `evals/` | `pnpm run eval:agents <name>` |
+| Evaluate repository guidance and handoffs | `evals/` | `pnpm run eval:workflow` |
+| Compare two versions of an agent or skill | `evals/` | `pnpm run eval:repeat <suite-path> -n 5 --label <label>` for each version, then `pnpm run eval:delta <before> <after>` |
+
+Install with `pnpm install --frozen-lockfile` in `evals/`. When changing a skill, an agent definition, or any `AGENTS.md`, link the PR to the selected Evals job or record the local run ID and result. If CI reports a missing suite, record that gap alongside the check you used. Keep the effective definition or its diff with any scored comparison. [Backend setup and CI routing](evals/README.md)
+
 ## Naming and ownership
 
 - Place Fastify feature entry points in `server/src/modules/<feature>/routes.ts`. Register them in the module registry.
@@ -34,6 +45,8 @@ From the root, run `bash scripts/dev.sh` for the full stack. Use pnpm 10 for the
 - Read the [specs index](specs/README.md) for acceptance criteria and [TESTING.md](TESTING.md) for CI coverage. Follow the affected package’s links for local docs and insights.
 
 ## Task completion
+
+For delegated implementation planning, use the [planner handoff](docs/development-agents.md#planner-handoff). During implementation, follow the [shared verification workflow](.claude/skills/implement/SKILL.md#2-implement-and-check-the-candidate).
 
 For a manual PR self review, use the [PR Self Review skill](.claude/skills/pr-self-review/SKILL.md). When asked to open a GitHub PR, use `node scripts/pr-open.mjs --base <target-branch>` from the root.
 

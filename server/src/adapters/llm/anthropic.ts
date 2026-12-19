@@ -66,6 +66,10 @@ function inputText(prompt: ReturnType<typeof structuredInput>): string {
   );
 }
 
+export function anthropicInputText<T>(req: StructuredRequest<T>): string {
+  return inputText(structuredInput(req));
+}
+
 /**
  * Anthropic LLMProvider.
  * - listModels: dynamic via GET /models.
@@ -199,7 +203,7 @@ export class AnthropicProvider implements LLMProvider {
   }
 
   checkStructuredInput<T>(req: StructuredRequest<T>): void {
-    req.checkInputBudget?.(inputText(structuredInput(req)));
+    req.checkInputBudget?.(anthropicInputText(req));
   }
 
   async embed(): Promise<number[][]> {

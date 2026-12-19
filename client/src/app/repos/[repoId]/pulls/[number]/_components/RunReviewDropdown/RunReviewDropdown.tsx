@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { Button, Dropdown, type DropdownItemDef } from "@devdigest/ui";
 import { useAgents } from "../../../../../../../lib/hooks/agents";
 import { useRunReview } from "../../../../../../../lib/hooks/reviews";
-import { DROPDOWN_WIDTH } from "./constants";
+import { DROPDOWN_WIDTH, REVIEW_CURRENT_REVISION_ID } from "./constants";
 
 export function RunReviewDropdown({
   prId,
@@ -91,7 +91,7 @@ export function RunReviewDropdown({
           title={warnMerged ? t("runReview.mergedTooltip") : undefined}
           style={warnMerged ? { opacity: 0.6 } : undefined}
         >
-          <Button kind={kind} size={size} iconRight="ChevronDown" icon="Sparkles" loading={run.isPending}>
+          <Button id={REVIEW_CURRENT_REVISION_ID} kind={kind} size={size} iconRight="ChevronDown" icon="Sparkles" loading={run.isPending}>
             {run.isPending ? t("runReview.running") : t("runReview.runReview")}
           </Button>
         </span>

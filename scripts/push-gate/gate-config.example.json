@@ -1,0 +1,10 @@
+{
+  "profile": "reviewer-core",
+  "repository": "C:/isolated/work/DevDigest",
+  "destination": "C:/isolated/remote/DevDigest.git",
+  "shell": "powershell",
+  "node": "C:/Program Files/nodejs/node.exe",
+  "git": "C:/Program Files/Git/cmd/git.exe",
+  "docker": "C:/Program Files/Docker/Docker/resources/bin/docker.exe",
+  "image": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+}

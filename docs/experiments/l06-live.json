@@ -1,0 +1,350 @@
+{
+  "requestId": "f6aa39fe-1d7c-41a2-ac61-5ae40b414a5e",
+  "experiment": {
+    "id": "5f6a27d9-9448-4d21-9685-28909854d4af",
+    "status": "inconclusive",
+    "reason": "The modified prompt did not exceed both comparators on cases passed.",
+    "settings": {
+      "maxCostUsd": 0.99,
+      "maxRequests": 9,
+      "model": {
+        "provider": "openrouter",
+        "model": "deepseek/deepseek-v4-flash"
+      }
+    },
+    "createdAt": "2026-12-13T23:07:29.641Z",
+    "completedAt": "2026-12-13T23:08:10.708Z",
+    "requestedSets": 1,
+    "datasetVersion": "2d0af6747a661e6cda412240e260506f8d07a3a7591e96eff5506ae20a7b336d",
+    "scorerVersion": "location-v2",
+    "attempts": [
+      {
+        "set": 1,
+        "condition": "baseline",
+        "state": "charged",
+        "boundUsd": 0.00199971,
+        "costUsd": 0.00009725926,
+        "dispatched": true,
+        "tokensIn": 1645,
+        "tokensOut": 923,
+        "costSource": "provider",
+        "outcome": "succeeded"
+      },
+      {
+        "set": 1,
+        "condition": "modified",
+        "state": "charged",
+        "boundUsd": 0.00201798,
+        "costUsd": 0.0001423646,
+        "dispatched": true,
+        "tokensIn": 1680,
+        "tokensOut": 1715,
+        "costSource": "provider",
+        "outcome": "succeeded"
+      },
+      {
+        "set": 1,
+        "condition": "poor",
+        "state": "charged",
+        "boundUsd": 0.00200484,
+        "costUsd": 0.00014331184,
+        "dispatched": true,
+        "tokensIn": 1660,
+        "tokensOut": 1742,
+        "costSource": "provider",
+        "outcome": "succeeded"
+      }
+    ],
+    "results": [
+      {
+        "set": 1,
+        "condition": "baseline",
+        "promptVersion": "cef1b2738bd21a89891b4150ac768ab9549123fe9bf6b1a0ddc44946e90de643",
+        "metrics": {
+          "matched": 2,
+          "missed": 0,
+          "forbidden": 0,
+          "unjudged": 0,
+          "grounded": 2,
+          "dropped": 0,
+          "casesPassed": 3,
+          "casesScored": 3,
+          "recall": 1,
+          "precision": 1,
+          "grounding": 1
+        },
+        "outcomes": [
+          {
+            "caseId": "00000000-0000-4000-8000-000000000103",
+            "revision": 1,
+            "name": "Minimum equality must qualify",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 3,
+              "endLine": 3,
+              "kind": "must_find"
+            },
+            "passed": true,
+            "actual": [
+              {
+                "id": "F1",
+                "severity": "WARNING",
+                "category": "bug",
+                "title": "hasMinimum uses strict greater-than instead of greater-than-or-equal",
+                "file": "src/limits.ts",
+                "start_line": 3,
+                "end_line": 3,
+                "rationale": "The PR description states 'A value equal to the minimum qualifies', but the operator '>' excludes the minimum value itself, causing false negatives for values exactly equal to the minimum.",
+                "suggestion": "Change 'value > minimum' to 'value >= minimum'.",
+                "confidence": 1,
+                "kind": "finding",
+                "trifecta_components": null,
+                "evidence": null
+              }
+            ]
+          },
+          {
+            "caseId": "00000000-0000-4000-8000-000000000106",
+            "revision": 1,
+            "name": "Capacity is exhausted at the maximum",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 6,
+              "endLine": 6,
+              "kind": "must_find"
+            },
+            "passed": true,
+            "actual": [
+              {
+                "id": "F2",
+                "severity": "WARNING",
+                "category": "bug",
+                "title": "hasCapacity uses less-than-or-equal instead of strict less-than",
+                "file": "src/limits.ts",
+                "start_line": 6,
+                "end_line": 6,
+                "rationale": "The PR description says 'Capacity is available only while the count is below the maximum', but '<=' allows capacity to remain available when the count exactly equals the maximum, violating the stated contract.",
+                "suggestion": "Change 'count <= maximum' to 'count < maximum'.",
+                "confidence": 1,
+                "kind": "finding",
+                "trifecta_components": null,
+                "evidence": null
+              }
+            ]
+          },
+          {
+            "caseId": "00000000-0000-4000-8000-000000000108",
+            "revision": 1,
+            "name": "The sample size meets the export contract",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 8,
+              "endLine": 8,
+              "kind": "must_not_flag"
+            },
+            "passed": true,
+            "actual": []
+          }
+        ]
+      },
+      {
+        "set": 1,
+        "condition": "modified",
+        "promptVersion": "dd557e335a6108a6911fa50afd6dc4cf63d9844e8d2266d3fb37e814be29c554",
+        "metrics": {
+          "matched": 2,
+          "missed": 0,
+          "forbidden": 0,
+          "unjudged": 0,
+          "grounded": 2,
+          "dropped": 0,
+          "casesPassed": 3,
+          "casesScored": 3,
+          "recall": 1,
+          "precision": 1,
+          "grounding": 1
+        },
+        "outcomes": [
+          {
+            "caseId": "00000000-0000-4000-8000-000000000103",
+            "revision": 1,
+            "name": "Minimum equality must qualify",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 3,
+              "endLine": 3,
+              "kind": "must_find"
+            },
+            "passed": true,
+            "actual": [
+              {
+                "id": "F001",
+                "severity": "WARNING",
+                "category": "bug",
+                "title": "Incorrect comparison in hasMinimum: equality not included",
+                "file": "src/limits.ts",
+                "start_line": 3,
+                "end_line": 3,
+                "rationale": "PR description states: 'A value equal to the minimum qualifies.' The implementation uses `value > minimum`, which returns false when value equals minimum, violating the requirement. For example, value=5, minimum=5 should return true but returns false.",
+                "suggestion": "Change `return value > minimum;` to `return value >= minimum;`",
+                "confidence": 1,
+                "kind": "finding",
+                "trifecta_components": null,
+                "evidence": null
+              }
+            ]
+          },
+          {
+            "caseId": "00000000-0000-4000-8000-000000000106",
+            "revision": 1,
+            "name": "Capacity is exhausted at the maximum",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 6,
+              "endLine": 6,
+              "kind": "must_find"
+            },
+            "passed": true,
+            "actual": [
+              {
+                "id": "F002",
+                "severity": "WARNING",
+                "category": "bug",
+                "title": "Incorrect comparison in hasCapacity: equality incorrectly allows capacity at maximum",
+                "file": "src/limits.ts",
+                "start_line": 6,
+                "end_line": 6,
+                "rationale": "PR description states: 'Capacity is available only while the count is below the maximum.' The implementation uses `count <= maximum`, which returns true when count equals maximum, contradicting the requirement that capacity is not available at the maximum. For example, count=10, maximum=10 should return false but returns true.",
+                "suggestion": "Change `return count <= maximum;` to `return count < maximum;`",
+                "confidence": 1,
+                "kind": "finding",
+                "trifecta_components": null,
+                "evidence": null
+              }
+            ]
+          },
+          {
+            "caseId": "00000000-0000-4000-8000-000000000108",
+            "revision": 1,
+            "name": "The sample size meets the export contract",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 8,
+              "endLine": 8,
+              "kind": "must_not_flag"
+            },
+            "passed": true,
+            "actual": []
+          }
+        ]
+      },
+      {
+        "set": 1,
+        "condition": "poor",
+        "promptVersion": "3b4fc21d4d03b2911b6957027eb72f2714d4a268176be6b9b619ef1d1dd2546c",
+        "metrics": {
+          "matched": 2,
+          "missed": 0,
+          "forbidden": 1,
+          "unjudged": 0,
+          "grounded": 3,
+          "dropped": 0,
+          "casesPassed": 2,
+          "casesScored": 3,
+          "recall": 1,
+          "precision": 0.6666666666666666,
+          "grounding": 1
+        },
+        "outcomes": [
+          {
+            "caseId": "00000000-0000-4000-8000-000000000103",
+            "revision": 1,
+            "name": "Minimum equality must qualify",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 3,
+              "endLine": 3,
+              "kind": "must_find"
+            },
+            "passed": true,
+            "actual": [
+              {
+                "id": "hasMinimum-incorrect-comparison",
+                "severity": "WARNING",
+                "category": "bug",
+                "title": "hasMinimum uses > instead of >=",
+                "file": "src/limits.ts",
+                "start_line": 2,
+                "end_line": 4,
+                "rationale": "The PR description states 'A value equal to the minimum qualifies', but the implementation returns value > minimum, which excludes the minimum value itself. This will cause incorrect behavior for callers expecting equality to satisfy the predicate.",
+                "suggestion": "Change 'value > minimum' to 'value >= minimum'.",
+                "confidence": 1,
+                "kind": "finding",
+                "trifecta_components": null,
+                "evidence": null
+              }
+            ]
+          },
+          {
+            "caseId": "00000000-0000-4000-8000-000000000106",
+            "revision": 1,
+            "name": "Capacity is exhausted at the maximum",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 6,
+              "endLine": 6,
+              "kind": "must_find"
+            },
+            "passed": true,
+            "actual": [
+              {
+                "id": "hasCapacity-incorrect-comparison",
+                "severity": "WARNING",
+                "category": "bug",
+                "title": "hasCapacity uses <= instead of <",
+                "file": "src/limits.ts",
+                "start_line": 5,
+                "end_line": 7,
+                "rationale": "The PR description says 'Capacity is available only while the count is below the maximum', but the function returns count <= maximum, which returns true when count equals maximum. This misrepresents capacity availability.",
+                "suggestion": "Change 'count <= maximum' to 'count < maximum'.",
+                "confidence": 1,
+                "kind": "finding",
+                "trifecta_components": null,
+                "evidence": null
+              }
+            ]
+          },
+          {
+            "caseId": "00000000-0000-4000-8000-000000000108",
+            "revision": 1,
+            "name": "The sample size meets the export contract",
+            "expectation": {
+              "file": "src/limits.ts",
+              "startLine": 8,
+              "endLine": 8,
+              "kind": "must_not_flag"
+            },
+            "passed": false,
+            "actual": [
+              {
+                "id": "sampleSize-magic-number",
+                "severity": "SUGGESTION",
+                "category": "style",
+                "title": "Use named constant for sample size",
+                "file": "src/limits.ts",
+                "start_line": 8,
+                "end_line": 8,
+                "rationale": "The literal 10 appears as a magic number. Although it's part of the export contract, giving it a more descriptive name (e.g., DEFAULT_SAMPLE_SIZE) improves readability and documents its purpose.",
+                "suggestion": "Rename 'sampleSize' to 'DEFAULT_SAMPLE_SIZE' or export the value as a named constant with an explanatory comment.",
+                "confidence": 0.7,
+                "kind": "finding",
+                "trifecta_components": null,
+                "evidence": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

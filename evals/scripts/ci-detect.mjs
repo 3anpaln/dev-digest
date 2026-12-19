@@ -4,9 +4,9 @@
  * Reads a newline-separated list of changed files (repo-relative) from $CHANGED_FILES and maps
  * them onto the eval suites that should run for this PR:
  *
- *   .claude/skills/<name>/**   OR  evals/skills/<name>/**   → run evals/skills/<name>  (content tier)
- *   .claude/agents/<name>.md   OR  evals/agents/<name>/**   → run evals/agents/<name>  (tool tier)
- *   AGENTS.md / .claude/CLAUDE.md / any agent / engine change → run the workflow tier
+ *   Claude and Codex skill paths or eval cases select the corresponding skill suite.
+ *   Claude and Codex agent definitions or eval cases select the corresponding agent suite.
+ *   Repository guidance, agent definitions and shared harness changes select the workflow tier.
  *
  * A changed artifact with NO written evals is NOT a failure: it is reported on the `skipped_*`
  * outputs so the job can print a visible "SKIP <name> (no evals)" line instead of going red.
@@ -20,7 +20,6 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const EVALS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-const REPO_ROOT = join(EVALS_DIR, "..");
 
 const changed = (process.env.CHANGED_FILES ?? "")
   .split("\n")
@@ -34,22 +33,21 @@ function hasEvals(tier, name) {
   return readdirSync(dir).some((f) => f.endsWith(".eval.ts"));
 }
 
-/** Collect distinct artifact names touched under a `.claude` and/or `evals` prefix. */
-function touched(reClaude, reEvals) {
+function touched(...patterns) {
   const names = new Set();
   for (const f of changed) {
-    const m = f.match(reClaude) ?? f.match(reEvals);
+    const m = patterns.map((pattern) => f.match(pattern)).find(Boolean);
     if (m) names.add(m[1]);
   }
   return [...names].sort();
 }
 
 const skillNames = touched(
-  /^\.claude\/skills\/([^/]+)\//,
-  /^evals\/skills\/([^/]+)\//,
+  /^(?:\.claude|\.agents|evals)\/skills\/([^/]+)\//,
 );
 const agentNames = touched(
   /^\.claude\/agents\/([^/]+)\.md$/,
+  /^\.codex\/agents\/([^/]+)\.toml$/,
   /^evals\/agents\/([^/]+)\//,
 );
 
@@ -58,15 +56,17 @@ const skippedSkills = skillNames.filter((n) => !hasEvals("skills", n));
 const agents = agentNames.filter((n) => hasEvals("agents", n));
 const skippedAgents = agentNames.filter((n) => !hasEvals("agents", n));
 
-// The workflow tier measures the LIVE harness, so anything that changes it re-triggers it:
-// root AGENTS.md, .claude/CLAUDE.md, any agent definition, the workflow cases, or the engine itself.
 const runWorkflow = changed.some(
   (f) =>
-    f === "AGENTS.md" ||
+    /(?:^|\/)AGENTS\.md$/.test(f) ||
     f === ".claude/CLAUDE.md" ||
+    f === ".codex/config.toml" ||
     /^\.claude\/agents\/.+\.md$/.test(f) ||
+    /^\.codex\/agents\/.+\.toml$/.test(f) ||
     /^evals\/workflow\//.test(f) ||
-    /^evals\/src\//.test(f),
+    /^evals\/(src|scripts)\//.test(f) ||
+    /^evals\/(package\.json|pnpm-lock\.yaml|vitest\.config\.ts)$/.test(f) ||
+    f === ".github/workflows/evals.yml",
 );
 
 const out = process.env.GITHUB_OUTPUT;

@@ -1,0 +1,270 @@
+{
+  "name": "Inspect historical review evals and compare saved configurations",
+  "steps": [
+    {
+      "cmd": [
+        "open",
+        "{BASE}/agents"
+      ],
+      "label": "Open the seeded studio"
+    },
+    {
+      "cmd": [
+        "find",
+        "role",
+        "link",
+        "click",
+        "--name",
+        "Eval Dashboard"
+      ],
+      "label": "Find Eval Dashboard under Skills Lab"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "/eval"
+      ],
+      "label": "Open the workspace eval dashboard"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Recent workspace eval runs"
+      ],
+      "label": "Wait for the completed seeded evals"
+    },
+    {
+      "cmd": ["wait", "--fn", "[...document.querySelectorAll('table tbody tr')].map(row => row.cells[2].textContent.trim()).join(',') === 'completed,completed,failed'"],
+      "label": "Verify the newest-first order across agent and skill history"
+    },
+    {
+      "cmd": ["focus", "table tbody tr:last-child a"],
+      "label": "Reach the failed skill dataset link by focus"
+    },
+    {
+      "cmd": ["press", "Enter"],
+      "label": "Open the skill dataset with the keyboard"
+    },
+    {
+      "cmd": ["wait", "--url", "tab=evals"],
+      "label": "Open the owning Skill Editor"
+    },
+    {
+      "cmd": ["wait", "--text", "Sample eval skill"],
+      "label": "Find the dataset owner on the skill page"
+    },
+    {
+      "cmd": ["open", "{BASE}/eval"],
+      "label": "Return to the mixed workspace history"
+    },
+    {
+      "cmd": ["wait", "--text", "Recent workspace eval runs"],
+      "label": "Wait for the agent run links"
+    },
+    {
+      "cmd": [
+        "focus",
+        "table tbody tr:first-child a[href*='/agents/']"
+      ],
+      "label": "Focus the reviewer's dataset link"
+    },
+    {
+      "cmd": ["press", "Enter"],
+      "label": "Open the reviewer's Evals tab"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "tab=evals"
+      ],
+      "label": "Navigate to the owning reviewer"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Sample location expectation"
+      ],
+      "label": "Load the saved case"
+    },
+    {
+      "cmd": [
+        "eval",
+        "[...document.querySelectorAll('section[aria-label=\"Eval cases\"] li')].find(item => item.querySelector('strong').textContent === 'Sample location expectation').querySelector('button').focus()"
+      ],
+      "label": "Focus the saved sample case"
+    },
+    {
+      "cmd": ["press", "Enter"],
+      "label": "Inspect the saved case"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Frozen review input"
+      ],
+      "label": "See the frozen input link"
+    },
+    {
+      "cmd": [
+        "press",
+        "Escape"
+      ],
+      "label": "Dismiss the case dialog with the keyboard"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--fn",
+        "document.activeElement?.textContent === 'Open case'"
+      ],
+      "label": "Restore focus to the case action"
+    },
+    {
+      "cmd": ["find", "role", "button", "click", "--name", "Run all evals"],
+      "label": "Open the full agent dataset run preview"
+    },
+    {
+      "cmd": ["wait", "--fn", "[...document.querySelectorAll('dialog dt')].some(el => el.textContent === 'Cases' && el.nextElementSibling.textContent === '9')"],
+      "label": "Verify the demo seed and sample case are available in the run plan"
+    },
+    {
+      "cmd": ["press", "Escape"],
+      "label": "Dismiss the preview"
+    },
+    {
+      "cmd": ["find", "role", "link", "click", "--name", "View full dashboard"],
+      "label": "Open the agent's dedicated dashboard"
+    },
+    {
+      "cmd": ["wait", "--text", "General Reviewer evaluations"],
+      "label": "Load the agent dashboard at its own URL"
+    },
+    {
+      "cmd": ["reload"],
+      "label": "Reload the agent-scoped history"
+    },
+    {
+      "cmd": ["wait", "--fn", "location.pathname.startsWith('/eval/') && [...document.querySelectorAll('table tbody tr')].length === 2"],
+      "label": "Show only the two agent-owned runs"
+    },
+    {
+      "cmd": [
+        "focus",
+        "table tbody tr:nth-child(1) input[type=checkbox]"
+      ],
+      "label": "Focus the candidate run"
+    },
+    {
+      "cmd": ["press", "Space"],
+      "label": "Select the candidate run with the keyboard"
+    },
+    {
+      "cmd": [
+        "focus",
+        "table tbody tr:nth-child(2) input[type=checkbox]"
+      ],
+      "label": "Focus the baseline run"
+    },
+    {
+      "cmd": ["press", "Space"],
+      "label": "Select the baseline run with the keyboard"
+    },
+    {
+      "cmd": [
+        "eval",
+        "[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Compare selected runs').focus()"
+      ],
+      "label": "Focus the compare action"
+    },
+    {
+      "cmd": ["press", "Enter"],
+      "label": "Compare saved configurations with the keyboard"
+    },
+    {
+      "cmd": ["snapshot"],
+      "label": "Verify the comparison dialog name in the accessibility tree",
+      "assert": { "stdoutIncludes": "dialog \"Compare runs\"" }
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "System prompt diff"
+      ],
+      "label": "Display the recorded prompt difference"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Review changes and verify added values."
+      ],
+      "label": "Find the candidate's saved prompt"
+    },
+    {
+      "cmd": [
+        "press",
+        "Escape"
+      ],
+      "label": "Dismiss the comparison"
+    },
+    {
+      "cmd": ["wait", "--fn", "document.activeElement?.textContent?.trim() === 'Compare selected runs'"],
+      "label": "Restore focus to the compare action"
+    },
+    {
+      "cmd": [
+        "open",
+        "{BASE}/eval"
+      ],
+      "label": "Return to the dashboard"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Recent workspace eval runs"
+      ],
+      "label": "Wait for run history"
+    },
+    {
+      "cmd": [
+        "focus",
+        "table tbody tr:first-child td:nth-child(2) a"
+      ],
+      "label": "Focus the saved run link"
+    },
+    {
+      "cmd": ["press", "Enter"],
+      "label": "Open saved run evidence directly"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Case outcomes"
+      ],
+      "label": "Wait for the immutable case outcomes"
+    },
+    {
+      "cmd": [
+        "click",
+        "main section details > summary"
+      ],
+      "label": "Open the matched outcome"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Verify the new sample value"
+      ],
+      "label": "Compare the expected location with the actual finding"
+    }
+  ]
+}

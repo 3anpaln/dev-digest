@@ -35,8 +35,12 @@ export function jsonSchemaInput<T>(req: StructuredRequest<T>, messages = req.mes
 
 export function checkJsonSchemaInput<T>(req: StructuredRequest<T>): void {
   if (!req.checkInputBudget) return;
+  req.checkInputBudget(jsonSchemaInputText(req));
+}
+
+export function jsonSchemaInputText<T>(req: StructuredRequest<T>): string {
   const prompt = jsonSchemaInput(req);
-  req.checkInputBudget(structuredInputText(prompt.messages, prompt.response_format));
+  return structuredInputText(prompt.messages, prompt.response_format);
 }
 
 /**
@@ -178,6 +182,7 @@ export class OpenRouterProvider implements LLMProvider {
         context_length?: number;
         top_provider?: { context_length?: number; max_completion_tokens?: number };
         pricing?: { prompt?: string; completion?: string };
+        supported_parameters?: string[];
       }>;
     };
     const models: ModelInfo[] = (json.data ?? []).map((m) => {
@@ -197,6 +202,7 @@ export class OpenRouterProvider implements LLMProvider {
         pricing,
         contextLength: positiveTokenLimit(m.top_provider?.context_length) ?? positiveTokenLimit(m.context_length),
         maxOutputTokens: positiveTokenLimit(m.top_provider?.max_completion_tokens),
+        ...(m.supported_parameters && { structuredOutput: m.supported_parameters.includes('structured_outputs') }),
       };
     });
     return models.sort(

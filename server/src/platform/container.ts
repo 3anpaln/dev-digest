@@ -6,6 +6,7 @@ import type {
   CodeIndex,
   Embedder,
   LLMProvider,
+  ModelInfo,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -17,9 +18,9 @@ import { OctokitGitHubClient } from '../adapters/github/octokit.js';
 import { SimpleGitClient } from '../adapters/git/simple-git.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
 import { OpenAIProvider, openAIModelLimits } from '../adapters/llm/openai.js';
-import { AnthropicProvider } from '../adapters/llm/anthropic.js';
+import { AnthropicProvider, anthropicInputText } from '../adapters/llm/anthropic.js';
 import { OpenAIEmbedder } from '../adapters/embedder/openai.js';
-import { OpenRouterProvider } from '@devdigest/reviewer-core';
+import { jsonSchemaInputText, OpenRouterProvider } from '@devdigest/reviewer-core';
 import { estimateCost } from '../adapters/llm/pricing.js';
 import { PriceBook } from './price-book.js';
 import { ConfigError } from './errors.js';
@@ -43,7 +44,15 @@ import { OnboardingWorker } from '../modules/onboarding/worker.js';
 import { createTourGenerator } from '../modules/onboarding/generator.js';
 import type { TourGit } from '../modules/onboarding/evidence.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
+import { L06Experiments } from '../modules/evals/l06.js';
+import { L06Repository } from '../modules/evals/l06-repository.js';
 import { parseImports } from '../adapters/astgrep/index.js';
+import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
+import { EvalCases } from '../modules/evals/cases.js';
+import { EvalRunRepository } from '../modules/evals/run-repository.js';
+import { EvalRuns } from '../modules/evals/runs.js';
+import { EvalWorker } from '../modules/evals/worker.js';
+import type { EvalModels } from '../modules/evals/ports.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -96,6 +105,8 @@ export class Container {
   private _projectContext?: ProjectContextService;
   private _onboarding?: OnboardingService;
   private _contextModelBudgets?: ProjectContextModelBudgets;
+  private _evals?: { cases: EvalCases; runs: EvalRuns; worker: EvalWorker; l06: L06Experiments };
+  private _evalModelCatalog?: { until?: number; models: Promise<ModelInfo[]> };
 
   constructor(
     config: AppConfig, db: Db, private overrides: ContainerOverrides = {},
@@ -141,6 +152,48 @@ export class Container {
 
   recoverOnboardingAttempts() {
     return new OnboardingPersistence(this.db).recoverExpired();
+  }
+
+  get evals() {
+    if (this._evals) return this._evals;
+    const store = new EvalRunRepository(this.db, this.agentsRepo);
+    const models: EvalModels = {
+      catalog: (refresh) => {
+        const cached = this._evalModelCatalog;
+        if (cached && (cached.until === undefined || (!refresh && cached.until > Date.now()))) return cached.models;
+        const providers = ['openai', 'anthropic', 'openrouter'] as const;
+        const entry: NonNullable<Container['_evalModelCatalog']> = {
+          models: Promise.all(providers.map(async (provider) => {
+            try {
+              const llm = await this.llm(provider);
+              return await withTimeout(llm.listModels(), 2_000);
+            } catch {
+              return [];
+            }
+          })).then((lists) => {
+            entry.until = Date.now() + 60_000;
+            return lists.flat();
+          }),
+        };
+        this._evalModelCatalog = entry;
+        return entry.models;
+      },
+      llm: (provider) => this.llm(provider),
+      estimate: (model, input, output) => {
+        if (!model.pricing) return estimateCost(model.id, input, output);
+        return (model.pricing.promptPerM * input + model.pricing.completionPerM * output) / 1_000_000;
+      },
+      // A UTF-8 byte allowance is conservative across the supported model tokenizers.
+      tokens: (serialized) => Buffer.byteLength(serialized) + 64,
+      requestInput: (provider, request) => provider === 'anthropic'
+        ? anthropicInputText(request) : jsonSchemaInputText(request),
+      parseDiff: (raw) => parseUnifiedDiff(raw, true),
+    };
+    const worker = new EvalWorker(store, models, (id, task) => this.jobs.scheduleManaged(id, task).done,
+      (id) => this.reportOnboardingJobError(id));
+    const l06 = new L06Experiments(new L06Repository(this.db), models,
+      (id, task) => this.jobs.scheduleManaged(id, task).done, this.reportOnboardingJobError);
+    return (this._evals = { cases: new EvalCases(store, models.parseDiff), runs: new EvalRuns(store, models, worker.schedule), worker, l06 });
   }
 
   get git(): GitClient {
@@ -311,6 +364,7 @@ export class Container {
    */
   invalidateSecretCaches(): void {
     this.llmCache.clear();
+    this._evalModelCatalog = undefined;
     this._contextModelBudgets?.clear();
     this._github = undefined;
     this._embedder = undefined;

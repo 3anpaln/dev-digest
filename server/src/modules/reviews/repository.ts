@@ -45,6 +45,10 @@ export class ReviewRepository {
     return pullRepo.getPrFiles(this.db, prId);
   }
 
+  getPrFileSnapshot(workspaceId: string, prId: string) {
+    return pullRepo.getPrFileSnapshot(this.db, workspaceId, prId);
+  }
+
   // ---- reviews + findings -------------------------------------------------
 
   insertReview(values: {

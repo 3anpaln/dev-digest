@@ -77,9 +77,25 @@ For a Codex CLI smoke test, launch from the trusted project or fixture in a pers
 
 The orchestrator is the main assistant in the conversation. It presents the plan for approval, assigns approved slices when the user chooses multi-agent execution, and reports the outcome. The original request and complete approved plan travel with the work through final verification. The [implementation workflow](../.claude/skills/implement/SKILL.md) describes the handoffs and review cycle.
 
+### Planner handoff
+
+For a bounded planning assignment, use a fresh context with a short brief when the host supports it. Include the requested outcome, the assigned decision or slice, the repository base and spec path or revision, applicable acceptance IDs and constraints, and any decisions or findings the planner needs. Link existing source material and quote only essential requirements unavailable through a stable reference. For several independent slices, share the same brief for common constraints and give each planner its own question and deliverable.
+
+For the next comparable planning run, compare first-response input tokens per planner and check that the resulting plan still maps every in-scope criterion to evidence. [L06 planning retro](retros/ledger.md#L10)
+
 ### Verification evidence
 
 The orchestrator collects the results that apply to the integrated candidate. A verification report ties each required check to the candidate, command, working directory, and actual result. A required check that skipped because Docker or another prerequisite was unavailable is blocked.
+
+Use the [shared verification workflow](../.claude/skills/implement/SKILL.md#2-implement-and-check-the-candidate) to batch compatible checks. For example, pass two test files in the same package to one Vitest invocation when both use the same environment and setup. Keep a database migration and the tests that depend on it in order. For the next comparable run, compare root tool calls and active time alongside the executed checks and their outcomes. [Eval pipeline retro](retros/ledger.md#L8)
+
+### Focused optimization assignments
+
+Use an existing role when a measured bottleneck needs investigation.
+
+- Ask the Investigator to trace repeated setup, polling, or repository reads from a sanitized trace to the relevant commands or files. Request one proposed change and the call count or elapsed time to measure on the next run.
+- Ask the Plan Verifier during preflight to check whether proposed verification groups cover every criterion, have their prerequisites, and can produce check-level evidence.
+- Ask Brainstorm to design a comparison when the value of delegation is uncertain. Give it comparable tasks and ask for measurable success criteria for context size, elapsed time, and acceptance coverage.
 
 ```mermaid
 flowchart LR

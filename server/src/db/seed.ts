@@ -5,6 +5,7 @@ import * as t from './schema.js';
 import { eq, and } from 'drizzle-orm';
 import { SkillsRepository } from '../modules/skills/repository.js';
 import { REVIEW_SKILL_PRESETS } from './seed-review-skills.js';
+import { seedReviewerEvalCases } from './seed-evals.js';
 import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
@@ -23,7 +24,7 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
  * with a few findings, and the three built-in agents (General + Security +
  * Performance), all on the default openrouter/deepseek-v4-flash provider+model,
- * and the shared review skills.
+ * the General Reviewer eval dataset, and the shared review skills.
  */
 
 export const DEFAULT_WORKSPACE_NAME = 'default';
@@ -223,7 +224,8 @@ export async function seed(db: Db, opts: { conventionsFixture?: boolean } = {}):
       .select()
       .from(t.agents)
       .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, a.name)));
-    if (!existing) await db.insert(t.agents).values(a);
+    const agent = existing ?? (await db.insert(t.agents).values(a).returning())[0]!;
+    if (a.name === 'General Reviewer') await seedReviewerEvalCases(db, workspaceId, agent.id);
   }
 
   await seedReviewSkills(db);
