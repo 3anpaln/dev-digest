@@ -69,6 +69,7 @@ export class ReviewRunExecutor {
     repo: typeof schema.repos.$inferSelect,
     jobs: ReviewJob[],
     logger?: Logger,
+    parallel = false,
   ): Promise<void> {
     // ONE logger fanned out over every queued run: shared pre-work (diff +
     // intent) is streamed into each target agent's Live Log and persisted into
@@ -133,7 +134,7 @@ export class ReviewRunExecutor {
         })
       : undefined;
 
-    for (const job of jobs) {
+    const executeJob = async (job: ReviewJob) => {
       const { agent, runId } = job;
       const agentStart = Date.now();
       logger?.info(
@@ -163,6 +164,11 @@ export class ReviewRunExecutor {
           `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
         );
       }
+    };
+    if (parallel) {
+      await Promise.all(jobs.map(executeJob));
+    } else {
+      for (const job of jobs) await executeJob(job);
     }
   }
 

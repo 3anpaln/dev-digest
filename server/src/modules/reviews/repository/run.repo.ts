@@ -130,6 +130,9 @@ export async function createAgentRun(
     provider: string | null;
     model: string | null;
     skillSnapshot?: RunSkill[];
+    multiAgentRunId?: string;
+    launchAgentId?: string;
+    launchAgentName?: string;
   },
 ): Promise<string> {
   return db.transaction(async (tx) => {

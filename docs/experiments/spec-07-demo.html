@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multi-Agent Review · DevDigest demo</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #101521; color: #e7edf9; }
+    body { margin: 0 auto; max-width: 68rem; padding: 2rem 1.25rem 4rem; }
+    h1 { margin: .25rem 0; font-size: clamp(2rem, 6vw, 3.4rem); line-height: 1.1; }
+    h2 { margin: 0 0 .75rem; font-size: 1.4rem; }
+    h3, p { margin: .4rem 0 .8rem; }
+    section, article { background: #171f30; border: 1px solid #34425b; border-radius: .75rem; padding: 1.15rem; }
+    section { margin-top: 1.15rem; }
+    .agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .75rem; }
+    article { background: #101827; }
+    .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+    button, select { font: inherit; color: inherit; background: #26354e; border: 1px solid #5b7092; border-radius: .45rem; padding: .45rem .75rem; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    button.primary { background: #b9d4ff; color: #132540; font-weight: 700; }
+    a { color: #b9d4ff; }
+    summary { cursor: pointer; }
+    details { padding: .55rem 0; }
+    details > p, details > ul { margin-left: 1.1rem; }
+    .muted { color: #bcc9df; }
+    [data-status="Completed"] { color: #9ae7bc; }
+    [data-status="Failed"] { color: #ffb3af; }
+    [data-status="Running"] { color: #b9d4ff; }
+    .table-scroll { overflow: auto; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { padding: .5rem .65rem; text-align: right; border-bottom: 1px solid #34425b; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="muted">DevDigest / Feature demo</p>
+    <h1>Multi-Agent Review</h1>
+    <p>Follow three reviewers as they run, compare their original findings, and inspect what the grounding gate kept or dropped.</p>
+  </header>
+  <main>
+    <section aria-labelledby="run-heading">
+      <h2 id="run-heading">Guided replay</h2>
+      <p class="muted">Sample findings, trace usage, and a staged provider failure. Advances one event at a time for presenting.</p>
+      <div class="actions">
+        <button type="button" class="primary" id="advance">Start review</button>
+        <button type="button" id="reset" disabled>Reset replay</button>
+      </div>
+      <p id="event" role="status">Ready to launch three reviewers on the sample diff.</p>
+      <div class="agents">
+        <article>
+          <h3>General</h3>
+          <p data-agent-status>Ready</p>
+          <details data-trace hidden>
+            <summary>View trace</summary>
+            <p>1,420 input tokens · 188 output tokens · $0.000240</p>
+            <p>Grounding gate · 1 of 2 passed</p>
+            <ul>
+              <li><strong>Kept:</strong> <code>src/export.ts:42</code> matches a changed line in the sample diff.</li>
+              <li><strong>Dropped:</strong> <code>src/export.ts:99</code> falls outside the sample diff.</li>
+            </ul>
+          </details>
+        </article>
+        <article>
+          <h3>Performance</h3>
+          <p data-agent-status>Ready</p>
+          <details data-trace hidden>
+            <summary>View trace</summary>
+            <p>1,570 input tokens · 124 output tokens · $0.000230</p>
+            <p>Grounding gate · 1 of 1 passed</p>
+            <ul><li><strong>Kept:</strong> <code>src/export.ts:42–44</code> overlaps changed lines in the sample diff.</li></ul>
+          </details>
+        </article>
+        <article>
+          <h3>Security</h3>
+          <p data-agent-status>Ready</p>
+          <details data-trace hidden>
+            <summary>View trace</summary>
+            <p>Provider request timed out. Token usage and cost unavailable. Grounding gate did not run.</p>
+          </details>
+        </article>
+      </div>
+    </section>
+    <section aria-labelledby="findings-heading">
+      <h2 id="findings-heading">Grouped findings</h2>
+      <p id="empty" class="muted">Findings appear when a reviewer completes.</p>
+      <article id="finding" hidden>
+        <h3>Repeated export formatting</h3>
+        <p><code>src/export.ts:42</code> · <span id="group-count">1 original finding</span></p>
+        <details data-original>
+          <summary>General · Repeated formatting inside export loop</summary>
+          <p>The export loop formats the same timestamp for every row. Move timestamp formatting outside the loop and reuse the formatted value.</p>
+        </details>
+        <details data-original hidden>
+          <summary>Performance · Repeated timestamp formatting in export loop</summary>
+          <p>The export loop formats the same timestamp on every iteration. Format the timestamp once outside the loop and reuse the formatted result.</p>
+        </details>
+      </article>
+    </section>
+    <section aria-labelledby="comparison-heading">
+      <h2 id="comparison-heading">Recorded comparison · 1 vs. 3 agents</h2>
+      <p>Live trials from December 20, 2026. Each setup ran three times on the same pinned revision, using OpenRouter <code>deepseek/deepseek-v4-flash</code>.</p>
+      <label for="pr">Pull request</label>
+      <select id="pr">
+        <option value="24">DevDigest #24 · 4 changed files</option>
+        <option value="11">DevDigest #11 · 29 changed files</option>
+      </select>
+      <div class="table-scroll" tabindex="0" aria-label="Comparison results">
+        <table>
+          <thead><tr><th scope="col">Median per trial</th><th scope="col">General</th><th scope="col">General + Performance + Security</th><th scope="col">Three ÷ one</th></tr></thead>
+          <tbody id="metrics"></tbody>
+        </table>
+      </div>
+      <p class="muted">Event spans use child SSE timestamps at one-second resolution. Shared intent wait is included in the span. Child cost totals exclude separate intent usage. Provider cache token counts were unavailable.</p>
+      <p><a id="source" href="spec-07-multi-agent-comparison.md#follow-up-on-dev-digest-pr-24">Raw trials, pinned revision, and run IDs</a></p>
+    </section>
+  </main>
+  <script>
+    const advance = document.querySelector('#advance');
+    const reset = document.querySelector('#reset');
+    const eventMessage = document.querySelector('#event');
+    const agents = [...document.querySelectorAll('[data-agent-status]')];
+    const traces = [...document.querySelectorAll('[data-trace]')];
+    const originals = [...document.querySelectorAll('[data-original]')];
+    const stages = [
+      { statuses: ['Ready', 'Ready', 'Ready'], action: 'Start review', message: 'Ready to launch three reviewers on the sample diff.' },
+      { statuses: ['Running', 'Running', 'Running'], action: 'Complete General', message: 'All three reviewers are running.' },
+      { statuses: ['Completed', 'Running', 'Running'], action: 'Fail Security', message: 'General completed. Its original finding and trace are available.' },
+      { statuses: ['Completed', 'Running', 'Failed'], action: 'Complete Performance', message: 'Security failed. General’s finding is still available and Performance is still running.' },
+      { statuses: ['Completed', 'Completed', 'Failed'], action: 'Replay complete', message: 'Two reviewers completed and one failed. Both original findings are available in one group.' },
+    ];
+    let step = 0;
+
+    function renderReplay() {
+      const stage = stages[step];
+      agents.forEach((agent, index) => {
+        const status = stage.statuses[index];
+        agent.textContent = status;
+        agent.dataset.status = status;
+        traces[index].hidden = status === 'Ready' || status === 'Running';
+      });
+      document.querySelector('#empty').hidden = step >= 2;
+      document.querySelector('#finding').hidden = step < 2;
+      originals[1].hidden = step < 4;
+      document.querySelector('#group-count').textContent = step === 4 ? '2 original findings' : '1 original finding';
+      eventMessage.textContent = stage.message;
+      advance.textContent = stage.action;
+      advance.disabled = step === stages.length - 1;
+      reset.disabled = step === 0;
+    }
+
+    advance.addEventListener('click', () => {
+      step += 1;
+      renderReplay();
+      if (advance.disabled) reset.focus();
+    });
+    reset.addEventListener('click', () => {
+      step = 0;
+      [...traces, ...originals].forEach((detail) => { detail.open = false; });
+      renderReplay();
+      advance.focus();
+    });
+
+    const recordedMedians = {
+      24: { seconds: [3, 11], input: [10142, 27977], output: [103, 2299], cost: [0.0009180900, 0.0019201140] },
+      11: { seconds: [2, 2], input: [28182, 85186], output: [148, 537], cost: [0.000805950, 0.002506842] },
+    };
+    const pr = document.querySelector('#pr');
+    const metrics = document.querySelector('#metrics');
+    const integer = new Intl.NumberFormat('en-US');
+    const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 9, maximumFractionDigits: 9 });
+
+    function renderComparison() {
+      const { seconds, input, output, cost } = recordedMedians[pr.value];
+      const rows = [
+        ['Event span', seconds, (value) => '~' + value + ' s'],
+        ['Input tokens', input, (value) => integer.format(value)],
+        ['Output tokens', output, (value) => integer.format(value)],
+        ['Recorded review cost', cost, (value) => currency.format(value)],
+      ];
+      metrics.replaceChildren();
+      for (const [label, [single, three], format] of rows) {
+        const row = metrics.insertRow();
+        const heading = document.createElement('th');
+        heading.scope = 'row';
+        heading.textContent = label;
+        row.append(heading);
+        for (const value of [format(single), format(three), (three / single).toFixed(2) + '×']) {
+          row.insertCell().textContent = value;
+        }
+      }
+      document.querySelector('#source').hash = 'follow-up-on-dev-digest-pr-' + pr.value;
+    }
+    pr.addEventListener('change', renderComparison);
+    renderReplay();
+    renderComparison();
+  </script>
+</body>
+</html>

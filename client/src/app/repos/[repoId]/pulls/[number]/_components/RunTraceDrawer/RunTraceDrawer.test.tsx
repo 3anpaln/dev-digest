@@ -46,7 +46,7 @@ describe("A5 Run Trace drawer (smoke)", () => {
     expect(screen.getByText("Configuration")).toBeInTheDocument();
     expect(screen.getByText("Stats")).toBeInTheDocument();
     expect(screen.getByText("2/2 passed")).toBeInTheDocument();
-    expect(useRunTrace).toHaveBeenCalledWith("r1", true);
+    expect(useRunTrace).toHaveBeenCalledWith("r1", true, false);
     const tile = screen.getByText("COST").parentElement!;
     expect(tile).toHaveTextContent("$0.06");
     expect(tile.previousElementSibling).toHaveTextContent("TOKENS");
@@ -113,6 +113,15 @@ describe("A5 Run Trace drawer (smoke)", () => {
     const trace = { ...TRACE, stats: { ...TRACE.stats, cost_usd } };
     renderWithIntl(<TraceBody trace={trace} findings={[]} />);
     expect(screen.getByText("COST").nextElementSibling).toHaveTextContent(expected);
+  });
+
+  it("keeps the selected child identity and saved log after cancellation", () => {
+    renderWithIntl(<RunTraceDrawer runId="child-2" agentName="Security" prNumber={482}
+      status="cancelled" onClose={() => {}} />);
+    expect(screen.getByText(/cancelled · child-2/)).toBeInTheDocument();
+    expect(useRunTrace).toHaveBeenCalledWith("child-2", true, true);
+    fireEvent.click(screen.getByText("log"));
+    expect(screen.getByText("Starting review with agent Security")).toBeInTheDocument();
   });
 
   it("switches to the live log tab", () => {

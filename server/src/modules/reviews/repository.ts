@@ -24,7 +24,23 @@ import * as pullRepo from './repository/pull.repo.js';
 import { readRunFindings } from './repository/run-findings.repo.js';
 import type { RunFindingSelection } from './run-findings.js';
 
+import * as multiAgentRepo from './repository/multi-agent.repo.js';
+
 export class ReviewRepository {
+  createGroup(workspaceId: string, prId: string) {
+    return multiAgentRepo.createGroup(this.db, workspaceId, prId);
+  }
+
+  successfulHistory(
+    workspaceId: string, agent: { id: string; provider: string; model: string }, since: Date, limit: number,
+  ) {
+    return multiAgentRepo.successfulHistory(this.db, workspaceId, agent, since, limit);
+  }
+
+  groupRows(workspaceId: string, groupId: string) {
+    return multiAgentRepo.groupRows(this.db, workspaceId, groupId);
+  }
+
   constructor(private db: Db) {}
 
   transaction<T>(work: (repo: ReviewRepository) => Promise<T>): Promise<T> {

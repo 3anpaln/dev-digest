@@ -35,6 +35,8 @@ export function FindingCard({
   repoFullName,
   headSha,
   evalEligible,
+  learnUnavailableReason,
+  reviewHref = "#" + REVIEW_CURRENT_REVISION_ID,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -45,6 +47,8 @@ export function FindingCard({
   repoFullName?: string | null;
   headSha?: string | null;
   evalEligible?: boolean;
+  learnUnavailableReason?: string;
+  reviewHref?: string;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -57,6 +61,7 @@ export function FindingCard({
   const accepted = !!f.accepted_at;
   const dismissed = !!f.dismissed_at;
   const muted = accepted || dismissed;
+  const learnDescriptionId = React.useId();
   const Header = inline ? "button" : "div";
 
   return (
@@ -129,14 +134,17 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {learnUnavailableReason && <Button kind="ghost" size="sm" type="button" disabled
+              aria-describedby={learnDescriptionId}>Learn</Button>}
             {muted && evalEligible && <Button
               kind="ghost" size="sm" icon="FlaskConical" type="button" disabled={pending}
               onClick={() => setEvalOpen(true)}
             >Turn into eval case</Button>}
           </div>
+          {learnUnavailableReason && <small id={learnDescriptionId}>{learnUnavailableReason}</small>}
         </div>
       )}
-      {evalOpen && <FindingEvalCaseDialog findingId={f.id} reviewHref={"#" + REVIEW_CURRENT_REVISION_ID}
+      {evalOpen && <FindingEvalCaseDialog findingId={f.id} reviewHref={reviewHref}
         onClose={() => setEvalOpen(false)} />}
     </div>
   );
