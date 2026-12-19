@@ -25,6 +25,8 @@ export interface RunTraceDrawerProps {
   findings?: FindingRecord[];
   /** When true, the drawer defaults to the live log and streams SSE. */
   running?: boolean;
+  /** A cancelled grouped child may finish persisting its trace after status changes. */
+  status?: "running" | "done" | "failed" | "cancelled";
   onClose: () => void;
 }
 
@@ -39,14 +41,15 @@ export default function RunTraceDrawer({
   prNumber,
   findings = [],
   running = false,
+  status,
   onClose,
 }: RunTraceDrawerProps) {
   const t = useTranslations("runs");
   const [tab, setTab] = React.useState<string>(running ? "log" : "trace");
-  const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
+  const { events, running: liveRunning } = useRunEvents(running ? [runId] : [], status !== undefined);
   // Load the persisted trace once we're not (or no longer) running.
   const stillRunning = running && liveRunning;
-  const { data: trace, isLoading } = useRunTrace(runId, !stillRunning);
+  const { data: trace, isLoading } = useRunTrace(runId, !stillRunning, status !== undefined);
 
   // Copy the model's raw output to the clipboard (footer button), with a brief
   // visual confirmation. Disabled until the trace (and its raw output) loads.
@@ -61,10 +64,12 @@ export default function RunTraceDrawer({
   const log: LogLine[] = eventsToLog(events);
   // When historical, fall back to the trace's persisted log for the Live-log tab.
   const persistedLog: LogLine[] = traceLog(trace);
-  const shownLog = running ? log : persistedLog;
+  const shownLog = persistedLog.length && !stillRunning ? persistedLog : log;
 
   const prCtx = prNumber != null ? `${t("drawer.pr", { number: prNumber })} · ` : "";
-  const subtitle = `${prCtx}${stillRunning ? t("drawer.running") : t("drawer.completed")}`;
+  const subtitle = status
+    ? `${prCtx}${status} · ${runId}`
+    : `${prCtx}${stillRunning ? t("drawer.running") : t("drawer.completed")}`;
 
   return (
     <Drawer

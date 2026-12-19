@@ -275,7 +275,11 @@ export type IndexStatus = z.infer<typeof IndexStatus>;
 export const RunRequest = z.object({
   agentId: z.string().optional(),
   all: z.boolean().optional(),
-});
+  agentIds: z.array(z.string().uuid().transform((id) => id.toLowerCase())).min(1).optional(),
+}).refine(({ agentIds, agentId, all }) =>
+  !agentIds || (agentId === undefined && all === undefined && new Set(agentIds).size === agentIds.length),
+  { path: ['agentIds'], message: 'Provide a unique set of agent IDs without legacy selectors' },
+);
 export type RunRequest = z.infer<typeof RunRequest>;
 
 // ---- Structured API error envelope (returned by the API; UX taxonomy is FE) ----

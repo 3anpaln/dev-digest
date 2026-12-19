@@ -127,6 +127,13 @@
       "when": 1797202983025,
       "tag": "0017_l06_sensitivity",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797202983026,
+      "tag": "0018_multi_agent_membership",
+      "breakpoints": true
     }
   ]
 }

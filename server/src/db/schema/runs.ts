@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, jsonb, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, jsonb, timestamp, index } from 'drizzle-orm/pg-core';
 import { workspaces } from './core';
 import { agents } from './agents';
 import { pullRequests } from './pulls';
@@ -10,6 +10,9 @@ export const agentRuns = pgTable('agent_runs', {
   workspaceId: uuid('workspace_id')
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
+  multiAgentRunId: uuid('multi_agent_run_id').references(() => multiAgentRuns.id, { onDelete: 'set null' }),
+  launchAgentId: uuid('launch_agent_id'),
+  launchAgentName: text('launch_agent_name'),
   agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
   prId: uuid('pr_id').references(() => pullRequests.id, { onDelete: 'set null' }),
   ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
@@ -28,7 +31,7 @@ export const agentRuns = pgTable('agent_runs', {
   score: integer('score'),
   /** Findings that tripped the agent's gate (severity ≥ ciFailOn). */
   blockers: integer('blockers'),
-});
+}, (table) => [index('agent_runs_multi_agent_run_idx').on(table.multiAgentRunId)]);
 
 /** Whole trace of one run as a SINGLE jsonb document. */
 export const runTraces = pgTable('run_traces', {

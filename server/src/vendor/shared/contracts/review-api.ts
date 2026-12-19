@@ -50,6 +50,7 @@ export const ReviewRunTarget = z.object({
 export type ReviewRunTarget = z.infer<typeof ReviewRunTarget>;
 
 export const ReviewRunResponse = z.object({
+  multi_agent_run_id: z.string().uuid().optional(),
   pr_id: z.string(),
   runs: z.array(ReviewRunTarget),
   reviews: z.array(ReviewRecord),

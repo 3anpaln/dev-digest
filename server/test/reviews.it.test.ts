@@ -129,6 +129,135 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     });
   }
 
+  it('scopes estimate history and applies the 20-run window to both metrics', async () => {
+    const { db } = pg.handle;
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const [foreign] = await db.insert(t.workspaces).values({ name: 'Foreign estimate workspace' }).returning();
+    const foreignPr = (await setupRepoAndPr(db, foreign!.id)).pr;
+    const [agent, sibling] = await db.insert(t.agents).values(['Estimate agent', 'Other estimate agent'].map((name) => ({
+      workspaceId, name, provider: 'openai' as const, model: 'estimate-model', systemPrompt: 'Review',
+    }))).returning();
+    const anchor = Date.now() - 60_000;
+    const sample = { workspaceId, prId: pr.id, agentId: agent!.id, status: 'done', provider: 'openai', model: agent!.model };
+    const [costA, costB] = await db.insert(t.agentRuns).values([
+      { ...sample, durationMs: 10, ranAt: new Date(anchor) },
+      { ...sample, durationMs: 20, ranAt: new Date(anchor - 1) },
+      { ...sample, durationMs: 9000, ranAt: new Date(anchor - 2) },
+      ...Array.from({ length: 17 }, (_, i) => ({ ...sample, ranAt: new Date(anchor - i - 3) })),
+      { ...sample, durationMs: 1000, ranAt: new Date(anchor - 20) },
+      ...[
+        { workspaceId: foreign!.id, prId: foreignPr.id },
+        { provider: 'anthropic' },
+        { model: 'old-model' },
+        { agentId: sibling!.id },
+        { status: 'failed' },
+        { ranAt: new Date(anchor - 31 * 24 * 60 * 60 * 1000) },
+      ].map((override) => ({ ...sample, durationMs: 9999, ranAt: new Date(anchor + 1), ...override })),
+    ]).returning();
+    await db.insert(t.runTraces).values([costA!, costB!].map(({ id }) => ({
+      runId: id, trace: { log: [{ usage: { attempt_id: id, cost_usd: 0 } }] },
+    })));
+    const app = await appWith(REVIEW_FIXTURE);
+    try {
+      const url = `/pulls/${pr.id}/review-estimates`;
+      const response = await app.inject({ url });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toContainEqual(expect.objectContaining({ id: agent!.id, duration_ms: 20, cost_usd: null }));
+      expect((await app.inject({ url: `/pulls/${foreignPr.id}/review-estimates` })).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('launches the selected children concurrently, keeps membership, and rolls back a failed launch', async () => {
+    const { db } = pg.handle;
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const started = vi.fn();
+    class GroupProvider extends MockLLMProvider {
+      override async completeStructured<T>(request: StructuredRequest<T>) {
+        started(request.model);
+        await gate;
+        if (request.model === 'gpt-4.1-mini') throw new Error('Grouped reviewer failed');
+        return super.completeStructured(request);
+      }
+    }
+    const app = await buildApp({ config: config(), db, overrides: {
+      embedder: new MockEmbedder(),
+      git: new MockGitClient({ diff: DIFF }),
+      llm: {
+        openai: new GroupProvider('openai', { structured: REVIEW_FIXTURE }),
+        openrouter: new MockLLMProvider('openrouter', { structured: {
+          summary: 'Review rate limiting', in_scope: ['Rate limiter'], out_of_scope: [],
+        } satisfies Intent }),
+      },
+    } });
+    try {
+      const add = async (name: string, model: string) => {
+        const response = await app.inject({ method: 'POST', url: '/agents', payload: {
+          name, provider: 'openai', model, system_prompt: 'Review', repo_intel: false,
+        } });
+        expect(response.statusCode).toBe(201);
+        return response.json().id as string;
+      };
+      const pass = await add('group-success', 'gpt-4.1');
+      const fail = await add('group-failure', 'gpt-4.1-mini');
+      await add('group-unselected', 'gpt-4.1-nano');
+      const launch = (agentIds: string[]) => app.inject({
+        method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds },
+      });
+      expect((await launch([pass, pass])).statusCode).toBe(422);
+
+      const write = ReviewRepository.prototype.createAgentRun;
+      const spy = vi.spyOn(ReviewRepository.prototype, 'createAgentRun')
+        .mockImplementation(function (this: ReviewRepository, values) {
+          if (values.agentId === fail) return Promise.reject(new Error('Child insert failed'));
+          return write.call(this, values);
+        });
+      try {
+        expect((await launch([pass, fail])).statusCode).toBe(500);
+        expect(await db.select().from(t.multiAgentRuns).where(eq(t.multiAgentRuns.prId, pr.id))).toEqual([]);
+        expect(await db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id))).toEqual([]);
+        expect(started).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
+
+      const startedResponse = await launch([pass, fail]);
+      expect(startedResponse.statusCode).toBe(200);
+      const saved = startedResponse.json();
+      expect(saved.runs.map((run: { agent_id: string }) => run.agent_id)).toEqual([pass, fail]);
+      const url = `/multi-agent-runs/${saved.multi_agent_run_id}`;
+      const live = await app.inject({ url });
+      expect(live.statusCode).toBe(200);
+      expect(live.json().children.map((child: { status: string }) => child.status)).toEqual(['running', 'running']);
+      await vi.waitFor(async () => {
+        const current = (await app.inject({ url })).json();
+        const outcomes = current.children.map(({ status, error }: { status: string; error: string | null }) => ({ status, error }));
+        expect(started.mock.calls.map(([model]) => model), JSON.stringify(outcomes))
+          .toEqual(expect.arrayContaining(['gpt-4.1', 'gpt-4.1-mini']));
+      }, { timeout: 5_000 });
+      release();
+      await waitForPrRuns(db, pr.id, { expected: 2 });
+      const second = await launch([pass]);
+      expect(second.statusCode).toBe(200);
+      expect(second.json().multi_agent_run_id).not.toBe(saved.multi_agent_run_id);
+      await waitForPrRuns(db, pr.id, { expected: 3 });
+      await db.delete(t.agents).where(eq(t.agents.id, fail));
+      const finished = await app.inject({ url });
+      expect(finished.statusCode).toBe(200);
+      expect(finished.json().children).toHaveLength(2);
+      expect(finished.json().children).toEqual(expect.arrayContaining([
+        expect.objectContaining({ agent_id: pass, status: 'done', findings: [expect.objectContaining({ title: REVIEW_FIXTURE.findings[0]!.title })] }),
+        expect.objectContaining({ agent_id: fail, agent_name: 'group-failure', status: 'failed', findings: [] }),
+      ]));
+    } finally {
+      release();
+      await app.close();
+    }
+  });
+
   it('classifies intent separately, reuses it for review, and refreshes an edited PR', async () => {
     const { db } = pg.handle;
     const { pr } = await setupRepoAndPr(db, workspaceId);

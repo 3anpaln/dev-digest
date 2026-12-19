@@ -142,18 +142,22 @@ export function useCreatePrComment(prId: string | null | undefined) {
 export interface RunReviewInput {
   prId: string;
   agentId?: string;
+  agentIds?: string[];
   all?: boolean;
 }
 
 export function useRunReview() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
+    mutationFn: ({ prId, agentId, agentIds, all }: RunReviewInput) =>
       api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
         ...(agentId ? { agentId } : {}),
+        ...(agentIds ? { agentIds } : {}),
         ...(all ? { all } : {}),
       }),
     onSuccess: (_d, { prId }) => {
+      qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
       qc.invalidateQueries({ queryKey: prIntentKey(prId) });
     },
@@ -190,7 +194,7 @@ export function useFindingAction() {
  * `running` flag (true until the stream closes). Live status for the
  * RunReviewDropdown / Live Log. Multiple runIds are subscribed in parallel.
  */
-export function useRunEvents(runIds: string[]) {
+export function useRunEvents(runIds: string[], reconnect = false) {
   const [events, setEvents] = React.useState<RunEvent[]>([]);
   const [running, setRunning] = React.useState(false);
   const key = runIds.join(",");
@@ -204,9 +208,14 @@ export function useRunEvents(runIds: string[]) {
 
     for (const runId of runIds) {
       const es = new EventSource(`${API_BASE}/runs/${runId}/events`);
+      const seen = new Set<number>();
       const onMsg = (ev: MessageEvent) => {
         try {
           const parsed = JSON.parse(ev.data) as RunEvent;
+          if (reconnect) {
+            if (seen.has(parsed.seq)) return;
+            seen.add(parsed.seq);
+          }
           setEvents((prev) => [...prev, parsed]);
           // Runtime agent failures arrive as SSE `error` events (not as a
           // mutation/query error), so the global error toast never sees them —
@@ -222,7 +231,12 @@ export function useRunEvents(runIds: string[]) {
       for (const kind of ["info", "tool", "result", "error"]) {
         es.addEventListener(kind, onMsg as EventListener);
       }
+      if (reconnect) es.onopen = () => setRunning(true);
       es.onerror = () => {
+        if (reconnect && es.readyState === EventSource.CONNECTING) {
+          setRunning(false);
+          return;
+        }
         es.close();
         open -= 1;
         if (open <= 0) setRunning(false);
@@ -235,7 +249,7 @@ export function useRunEvents(runIds: string[]) {
       setRunning(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, reconnect]);
 
   return { events, running };
 }

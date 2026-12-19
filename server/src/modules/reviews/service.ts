@@ -7,7 +7,9 @@ import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger, type ReviewJob } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { loggedCost } from '../pulls/latest-run.js';
-import { reviewToDto } from './helpers.js';
+import { findingRowToDto, reviewToDto } from './helpers.js';
+import type { GroupedReview, GroupedReviewChild, ReviewAgentEstimate } from '@devdigest/shared';
+import { groupFindings, HISTORY_LIMIT, HISTORY_WINDOW_MS, medianEstimate } from './grouped-review-policy.js';
 import { wrapUntrusted } from '@devdigest/reviewer-core';
 import { isStudioSkill } from '../skills/repository.js';
 import { getRunFindings, type RunFindingQuery } from './run-findings.js';
@@ -49,8 +51,16 @@ export class ReviewService {
    */
   async resolveTargets(
     workspaceId: string,
-    opts: { agentId?: string; all?: boolean },
+    opts: { agentId?: string; all?: boolean; agentIds?: string[] },
   ): Promise<AgentRow[]> {
+    if (opts.agentIds) {
+      const eligible = new Map((await this.agents.listEnabled(workspaceId)).map((agent) => [agent.id, agent]));
+      return opts.agentIds.map((id) => {
+        const agent = eligible.get(id);
+        if (!agent) throw new NotFoundError('Eligible agent not found');
+        return agent;
+      });
+    }
     if (opts.all) return this.agents.listEnabled(workspaceId);
     if (opts.agentId) {
       const agent = await this.agents.getById(workspaceId, opts.agentId);
@@ -109,7 +119,8 @@ export class ReviewService {
     prId: string,
     targets: AgentRow[],
     logger?: Logger,
-  ): Promise<{ runs: { run_id: string; agent_id: string; agent_name: string }[]; reviews: ReviewDto[] }> {
+    grouped = false,
+  ): Promise<{ runs: { run_id: string; agent_id: string; agent_name: string }[]; reviews: ReviewDto[]; multi_agent_run_id?: string }> {
     const pull = await this.repo.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
     const repo = await this.repo.getRepo(pull.repoId);
@@ -120,7 +131,7 @@ export class ReviewService {
     // stream. The actual (slow) review runs in the background below.
     const runs: { run_id: string; agent_id: string; agent_name: string }[] = [];
     const jobs: ReviewJob[] = [];
-    for (const agent of targets) {
+    const prepared = await Promise.all(targets.map(async (agent) => {
       const linked = await this.agents.linkedSkills(workspaceId, agent.id).catch((err: unknown) => {
         logger?.error({ err, agentId: agent.id }, 'review: could not resolve agent skills');
         return undefined;
@@ -129,34 +140,44 @@ export class ReviewService {
       const skills = effective.map(({ skill: { id, name, version } }) => ({ id, name, version }));
       const attachments = await this.container.projectContext.captureSelection(workspaceId, repo.id, agent.id, skills)
         .catch(() => undefined);
-      const runId = await this.repo.createAgentRun({
-        workspaceId,
-        agentId: agent.id,
-        prId,
-        provider: agent.provider,
-        model: agent.model,
-        skillSnapshot: skills,
-      });
-      runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
-      jobs.push({
-        agent,
-        runId,
-        skills,
-        skillBodies: effective.map(({ skill }) => isStudioSkill(skill)
-          ? skill.body
-          : wrapUntrusted('legacy-skill', skill.body)),
-        skillConfigurationFailed: linked === undefined,
-        attachments,
-      });
-    }
+      return { agent, linked, effective, skills, attachments };
+    }));
+
+    const persist = async (store: ReviewRepository) => {
+      const parentId = grouped ? await store.createGroup(workspaceId, prId) : undefined;
+      for (const { agent, linked, effective, skills, attachments } of prepared) {
+        const runId = await store.createAgentRun({
+          ...(parentId ? { multiAgentRunId: parentId, launchAgentId: agent.id, launchAgentName: agent.name } : {}),
+          workspaceId,
+          agentId: agent.id,
+          prId,
+          provider: agent.provider,
+          model: agent.model,
+          skillSnapshot: skills,
+        });
+        runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
+        jobs.push({
+          agent,
+          runId,
+          skills,
+          skillBodies: effective.map(({ skill }) => isStudioSkill(skill)
+            ? skill.body
+            : wrapUntrusted('legacy-skill', skill.body)),
+          skillConfigurationFailed: linked === undefined,
+          attachments,
+        });
+      }
+      return parentId;
+    };
+    const parentId = grouped ? await this.repo.transaction(persist) : await persist(this.repo);
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.
-    void this.executor.executeRuns(workspaceId, pull, repo, jobs, logger).catch((err) => {
+    void this.executor.executeRuns(workspaceId, pull, repo, jobs, logger, grouped).catch((err) => {
       logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
     });
 
-    return { runs, reviews: [] };
+    return { runs, reviews: [], ...(parentId ? { multi_agent_run_id: parentId } : {}) };
   }
 
   private publish(runId: string, kind: RunEventKind, msg: string, data?: unknown) {
@@ -178,6 +199,50 @@ export class ReviewService {
   // ===========================================================================
   // Reads
   // ===========================================================================
+
+  async agentEstimates(workspaceId: string, prId: string): Promise<ReviewAgentEstimate[]> {
+    const pull = await this.repo.getPull(workspaceId, prId);
+    if (!pull || (await this.repo.getRepo(pull.repoId))?.workspaceId !== workspaceId) {
+      throw new NotFoundError('Pull request not found');
+    }
+    const agents = await this.agents.listEnabled(workspaceId);
+    const since = new Date(Date.now() - HISTORY_WINDOW_MS);
+    return Promise.all(agents.map(async ({ id, name, provider, model }) => {
+      const history = await this.repo.successfulHistory(workspaceId, { id, provider, model }, since, HISTORY_LIMIT);
+      return {
+        id, name, provider, model,
+        duration_ms: medianEstimate(history.map(({ duration }) => duration)),
+        cost_usd: medianEstimate(history.map((row) => loggedCost(row.log, row.id))),
+      };
+    }));
+  }
+
+  async groupedReview(workspaceId: string, id: string): Promise<GroupedReview> {
+    const rows = await this.repo.groupRows(workspaceId, id);
+    const first = rows[0];
+    if (!first) throw new NotFoundError('Grouped review not found');
+
+    const byRun = new Map<string, GroupedReviewChild>();
+    for (const { run, finding, log } of rows) {
+      if (!run?.launchAgentId || !run.launchAgentName) continue;
+      let child = byRun.get(run.id);
+      if (!child) {
+        const status = run.status === 'done' || run.status === 'running' || run.status === 'cancelled'
+          ? run.status : 'failed';
+        child = {
+          run_id: run.id, agent_id: run.launchAgentId, agent_name: run.launchAgentName, status,
+          error: run.error, cost_usd: loggedCost(log, run.id), findings: [],
+        };
+        byRun.set(run.id, child);
+      }
+      if (finding) child.findings.push(findingRowToDto(finding));
+    }
+    const children = [...byRun.values()];
+    return {
+      id, pr_id: first.parent.prId, pr_number: first.number, repo_id: first.repoId,
+      children, groups: groupFindings(children),
+    };
+  }
 
   async reviewsForPull(workspaceId: string, prId: string): Promise<ReviewDto[]> {
     const pull = await this.repo.getPull(workspaceId, prId);

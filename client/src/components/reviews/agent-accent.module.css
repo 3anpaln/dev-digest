@@ -1,0 +1,10 @@
+.accent[data-agent-accent="blue"] { --agent-accent: var(--accent-text); }
+.accent[data-agent-accent="violet"] { --agent-accent: light-dark(#6d28d9, #c4b5fd); }
+.accent[data-agent-accent="amber"] { --agent-accent: light-dark(#92400e, #fcd34d); }
+.accent[data-agent-accent="cyan"] { --agent-accent: light-dark(#0e7490, #67e8f9); }
+.accent[data-agent-accent="magenta"] { --agent-accent: light-dark(#a21caf, #f0abfc); }
+.accent[data-agent-accent="indigo"] { --agent-accent: light-dark(#4338ca, #a5b4fc); }
+
+.accent {
+  --agent-accent-bg: color-mix(in srgb, var(--agent-accent) 14%, transparent);
+}

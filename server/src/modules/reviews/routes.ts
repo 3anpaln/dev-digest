@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest, Severity, Verdict } from '@devdigest/shared';
+import { GroupedReview, ReviewAgentEstimate, RunRequest, Severity, Verdict } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { z } from 'zod';
 import { getContext } from '../_shared/context.js';
@@ -44,7 +44,7 @@ const RunFindingsResponse = z.discriminatedUnion('status', [
 
 /**
  * reviews module.
- *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   POST   /pulls/:id/review  {agentId} | {all:true} | {agentIds}  → run review(s); returns runs
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /runs/:id/findings                          → saved verdict + bounded findings for the run
@@ -59,24 +59,36 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
-  // Body stays a tolerant manual parse (both fields optional; empty body is OK).
+  // Keep legacy body parsing and validate explicit grouped selectors at the boundary.
   app.post(
     '/pulls/:id/review',
     { schema: { params: IdParams }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req) => {
     const { workspaceId } = await getContext(container, req);
     const body = RunRequest.parse(req.body ?? {});
-    const targets = await service.resolveTargets(workspaceId, {
-      ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
-      ...(body.all !== undefined ? { all: body.all } : {}),
-    });
-    const { runs, reviews } = await service.runReview(
+    const targets = await service.resolveTargets(workspaceId, body);
+    const result = await service.runReview(
       workspaceId,
       req.params.id,
       targets,
       req.log,
+      body.agentIds !== undefined,
     );
-    return { pr_id: req.params.id, runs, reviews };
+    return { pr_id: req.params.id, ...result };
+  });
+
+  app.get('/pulls/:id/review-estimates', {
+    schema: { params: IdParams, response: { 200: z.array(ReviewAgentEstimate) } },
+  }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return service.agentEstimates(workspaceId, req.params.id);
+  });
+
+  app.get('/multi-agent-runs/:id', {
+    schema: { params: IdParams, response: { 200: GroupedReview } },
+  }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return service.groupedReview(workspaceId, req.params.id);
   });
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
