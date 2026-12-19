@@ -28,7 +28,7 @@
     { "cmd": ["wait", "--text", "Revision 1 · draft"], "label": "Verify cancellation leaves the draft unchanged" },
     { "cmd": ["find", "role", "button", "click", "--name", "Confirm draft"], "label": "Reopen confirmation" },
     { "cmd": ["find", "role", "button", "click", "--name", "Confirm eval case"], "label": "Activate the expectation" },
-    { "cmd": ["wait", "--text", "active · r2 · Unrun"], "label": "Verify the activated revision" },
+    { "cmd": ["wait", "--fn", "[...document.querySelectorAll('li')].some(row => ['N+1 query in user list endpoint', 'Unrun', 'r2', 'Open case'].every(text => row.textContent.includes(text)))"], "label": "Verify the activated revision" },
     { "cmd": ["wait", "--fn", "document.querySelector('section[aria-label=Evals] select')?.selectedOptions[0]?.textContent === 'General Reviewer'"], "label": "Verify the eligible execution reviewer" },
     { "cmd": ["find", "role", "button", "click", "--name", "Run evals"], "label": "Prepare a skill run" },
     { "cmd": ["wait", "--text", "Effective model"], "label": "Wait for the confirmed request plan" },

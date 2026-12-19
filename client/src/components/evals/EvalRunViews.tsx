@@ -96,6 +96,7 @@ export function EvalRunTable({ runs, dashboard = false, selected = [], onToggle,
       <th scope="col">Run</th><th scope="col">Status</th><th scope="col">Model</th>
       <th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">Grounding</th>
       <th scope="col">Invalid</th><th scope="col">Dataset</th><th scope="col">Cost</th>
+      {!dashboard && <th scope="col">Trials (scored inputs)</th>}
     </tr></thead>
     <tbody>{runs.map((run) => <tr key={run.id}>
       {onToggle && <td>{run.status === "completed" && <input type="checkbox"
@@ -105,15 +106,17 @@ export function EvalRunTable({ runs, dashboard = false, selected = [], onToggle,
       {dashboard && <td><Link href={evalOwnerHref(run.owner)}>{run.ownerName}</Link><br /><small>{run.owner.kind}</small></td>}
       <td>{onOpen ? <Button type="button" kind="ghost" size="sm" onClick={() => onOpen(run.id)}>{evalTime(run.createdAt)}</Button>
         : <Link href={"/eval/runs/" + run.id}>{evalTime(run.createdAt)}</Link>}
-        {dashboard && <div className={styles.muted}>{run.configuration.agentName}</div>}</td>
+        {(dashboard || run.owner.kind === "skill") && <div className={styles.muted}>{run.configuration.agentName}</div>}</td>
       <td>{run.status}</td>
       <td>{run.configuration.model.provider}/{run.configuration.model.model}<br />
         <small title={run.configuration.fingerprint}>Agent v{run.configuration.agentVersion}</small>
         {" · "}<small title={run.configuration.promptVersion}>Prompt {evalVersion(run.configuration.promptVersion)}</small>
       </td>
       <td>{evalRate(run.metrics?.recall)}</td><td>{evalRate(run.metrics?.precision)}</td><td>{evalRate(run.metrics?.grounding)}</td>
-      <td>{run.metrics?.dropped ?? "—"}</td><td title={run.datasetVersion}>{evalVersion(run.datasetVersion)}</td>
+      <td>{run.metrics?.dropped ?? "—"}</td><td title={run.datasetVersion}>{evalVersion(run.datasetVersion)}
+        {!dashboard && <><br /><small>Scorer {run.scorerVersion}</small></>}</td>
       <td>{evalCost(run)}</td>
+      {!dashboard && <td>{run.status === "completed" ? run.inputCount : "—"}</td>}
     </tr>)}</tbody>
   </table></div>;
 }

@@ -3,7 +3,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   EvalCaseArchive, EvalCaseConfirm, EvalCaseDetail, EvalCaseEdit, EvalCaseSummary, EvalConversion, EvalDatasetOwner,
-  EvalDatasetRunDetail, EvalDatasetRunSummary, EvalFindingPreview, EvalManualCase, EvalRunOptions,
+  EvalDatasetRunDetail, EvalDatasetRunSummary, EvalFindingPreview, EvalManualCase, EvalManualCasePreview,
+  EvalManualCasePreviewInput, EvalRunOptions,
   EvalRunPage, EvalRunPreview, EvalRunStart, L06ExperimentView, L06Settings, L06SettingsView, L06Start,
 } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
@@ -25,6 +26,9 @@ export default async function evalRoutes(base: FastifyInstance) {
     async (req) => cases.list(await actor(req), req.query));
   app.get('/eval/cases/:id', { schema: { params: IdParams, response: { 200: EvalCaseDetail } } },
     async (req) => cases.detail(await actor(req), req.params.id));
+  app.post('/eval/cases/preview', { config: writeRate, schema: {
+    body: EvalManualCasePreviewInput, response: { 200: EvalManualCasePreview },
+  } }, async (req) => cases.previewManual(await actor(req), req.body));
   app.post('/eval/cases', { schema: { body: EvalManualCase, response: { 201: EvalCaseDetail } } },
     async (req, reply) => reply.status(201).send(await cases.create(await actor(req), req.body)));
   app.patch('/eval/cases/:id', { schema: { params: IdParams, body: EvalCaseEdit, response: { 200: EvalCaseDetail } } },

@@ -1,6 +1,8 @@
 import type {
-  EvalCaseArchive, EvalCaseConfirm, EvalCaseEdit, EvalDatasetOwner, EvalExpectation, EvalFixture, EvalManualCase, EvalConversion,
+  EvalCaseArchive, EvalCaseConfirm, EvalCaseEdit, EvalDatasetOwner, EvalExpectation, EvalFixture,
+  EvalManualCase, EvalManualCasePreviewInput, EvalConversion,
 } from '@devdigest/shared';
+import { EvalManualCasePreview } from '@devdigest/shared';
 import type { z } from 'zod';
 import { ValidationError } from '../../platform/errors.js';
 import { EVAL_MAX_FIXTURE_BYTES, type EvalActor, type EvalCaseStore, type EvalModels } from './ports.js';
@@ -16,6 +18,32 @@ export function validateEvalFixture(fixture: EvalFixture, parse: EvalModels['par
     // Invalid fixtures receive the same message before a case or run is saved.
   }
   throw new ValidationError('Provide a unified diff with valid file hunks.');
+}
+
+function manualFixture({ rawDiff, title, description }: EvalManualCasePreviewInput): EvalFixture {
+  return { rawDiff, metadata: { title, description }, context: {}, omissions: ['Source review enrichment'] };
+}
+
+function previewFiles(diff: ReturnType<EvalModels['parseDiff']>): EvalManualCasePreview['files'] {
+  const files: EvalManualCasePreview['files'] = [];
+  const seen = new Set<string>();
+  for (const { path, hunks, rawRange } of diff.files) {
+    // Save validation uses the first section for a destination path.
+    if (seen.has(path)) continue;
+    seen.add(path);
+    if (!rawRange || !EvalManualCasePreview.shape.files.element.shape.path.safeParse(path).success) continue;
+    const spans = hunks.filter(({ newLineNumbers }) => newLineNumbers.length > 0)
+      .map(({ newLineNumbers }) => ({ startLine: newLineNumbers[0]!, endLine: newLineNumbers.at(-1)! }))
+      .sort((a, b) => a.startLine - b.startLine);
+    const merged: typeof spans = [];
+    for (const span of spans) {
+      const previous = merged.at(-1);
+      if (previous && span.startLine <= previous.endLine + 1) previous.endLine = Math.max(previous.endLine, span.endLine);
+      else merged.push(span);
+    }
+    if (merged.length) files.push({ path, rawRange, spans: [merged[0]!, ...merged.slice(1)] });
+  }
+  return files;
 }
 
 function validateLocation(fixture: EvalFixture, expectation: EvalExpectation, parse: EvalModels['parseDiff']) {
@@ -52,16 +80,24 @@ export class EvalCases {
     return this.store.caseDetail(actor.workspaceId, id);
   }
 
-  async create(actor: EvalActor, input: z.infer<typeof EvalManualCase>) {
+  private async requireManualOwner(actor: EvalActor, owner: EvalDatasetOwner) {
     await this.store.requireRole(actor, true);
-    await this.store.ownerName(actor.workspaceId, input.owner);
-    if (input.owner.kind !== 'skill') throw new ValidationError('Manual cases belong to skills.');
-    const fixture = {
-      rawDiff: input.rawDiff,
-      metadata: { title: input.title, description: input.description },
-      context: {},
-      omissions: ['Source review enrichment'],
-    };
+    await this.store.ownerName(actor.workspaceId, owner);
+    if (owner.kind !== 'skill') throw new ValidationError('Manual cases belong to skills.');
+  }
+
+  async previewManual(actor: EvalActor, input: EvalManualCasePreviewInput): Promise<EvalManualCasePreview> {
+    await this.requireManualOwner(actor, input.owner);
+    const preview = { files: previewFiles(validateEvalFixture(manualFixture(input), this.parse)) };
+    if (Buffer.byteLength(JSON.stringify(preview)) > EVAL_MAX_FIXTURE_BYTES) {
+      throw new ValidationError('The preview exceeds 512 KiB. Paste a smaller diff.');
+    }
+    return preview;
+  }
+
+  async create(actor: EvalActor, input: z.infer<typeof EvalManualCase>) {
+    await this.requireManualOwner(actor, input.owner);
+    const fixture = manualFixture(input);
     validateLocation(fixture, input.expectation, this.parse);
     return this.store.createCase(actor.workspaceId, input.owner, input, fixture);
   }

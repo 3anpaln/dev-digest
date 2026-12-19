@@ -1,0 +1,15 @@
+FROM node:22-bookworm
+
+WORKDIR /deps/reviewer-core
+COPY reviewer-core/package.json reviewer-core/package-lock.json ./
+RUN npm ci --ignore-scripts
+
+RUN npm install -g pnpm@10.34.9
+
+WORKDIR /deps/client
+COPY client/package.json client/pnpm-lock.yaml client/.npmrc ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+
+WORKDIR /deps/server
+COPY server/package.json server/pnpm-lock.yaml server/.npmrc ./
+RUN pnpm install --frozen-lockfile --ignore-scripts

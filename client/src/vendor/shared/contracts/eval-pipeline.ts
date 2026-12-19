@@ -5,13 +5,15 @@ import { EvalOwnerKind, Provider, ReviewStrategy } from './knowledge.js';
 export const EvalDatasetOwner = z.object({ kind: EvalOwnerKind, id: z.string().uuid() });
 export type EvalDatasetOwner = z.infer<typeof EvalDatasetOwner>;
 
-const EvalLocation = z.object({
-  file: z.string().min(1).max(1024).refine((file) =>
+const EvalFilePath = z.string().min(1).max(1024).refine((file) =>
     !file.startsWith('/') && !file.includes('\\') && !file.includes(':') &&
     !file.split('/').some((part) => !part || part === '.' || part === '..') &&
-    !/[\x00-\x1f\x7f]/.test(file), 'Use a repository-relative path'),
-  startLine: z.number().int().positive().max(2147483647),
-  endLine: z.number().int().positive().max(2147483647).optional(),
+    !/[\x00-\x1f\x7f]/.test(file), 'Use a repository-relative path');
+const EvalLine = z.number().int().positive().max(2147483647);
+const EvalLocation = z.object({
+  file: EvalFilePath,
+  startLine: EvalLine,
+  endLine: EvalLine.optional(),
 });
 export const EvalExpectation = z.union([
   EvalLocation.extend({ kind: z.enum(['must_find', 'must_not_flag']) }).strict()
@@ -73,6 +75,16 @@ export const EvalManualCase = caseFields.extend({
   title: z.string().max(1000).optional(),
   description: z.string().max(32000).optional(),
 });
+export const EvalManualCasePreviewInput = EvalManualCase.pick({ owner: true, rawDiff: true, title: true, description: true });
+export type EvalManualCasePreviewInput = z.infer<typeof EvalManualCasePreviewInput>;
+export const EvalManualCasePreview = z.object({
+  files: z.array(z.object({
+    path: EvalFilePath,
+    rawRange: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]),
+    spans: z.array(z.object({ startLine: EvalLine, endLine: EvalLine })).nonempty(),
+  })),
+});
+export type EvalManualCasePreview = z.infer<typeof EvalManualCasePreview>;
 export const EvalCaseEdit = caseFields.extend({ revision: z.number().int().positive() });
 export const EvalCaseConfirm = z.object({ revision: z.number().int().positive() });
 export const EvalCaseArchive = EvalCaseConfirm.extend({ archived: z.boolean() });

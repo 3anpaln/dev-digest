@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { EvalCaseDetail, EvalDatasetRunDetail, EvalRunPreview } from "@devdigest/shared";
@@ -64,6 +64,7 @@ function renderEval(node: ReactNode) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("shows history provenance and cost availability for each run status", () => {
@@ -90,6 +91,68 @@ it("shows history provenance and cost availability for each run status", () => {
   }
 });
 
+it("plots chronological loaded runs and warns at dataset and scorer boundaries across pages", async () => {
+  class MeasuredChart {
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal("ResizeObserver", MeasuredChart);
+  const bounds = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return this.matches(".recharts-responsive-container, .recharts-wrapper")
+      ? new DOMRect(0, 0, 640, 240) : bounds.call(this);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return this.matches(".recharts-wrapper") ? 640 : 0;
+  });
+  const older = { ...baseline, id: "older", createdAt: "2026-12-10T12:00:00Z", datasetVersion: candidate.datasetVersion,
+    cost: { knownUsd: 0, complete: true }, configuration: { ...baseline.configuration, agentName: "Older reviewer" } };
+  const between = { ...baseline, scorerVersion: candidate.scorerVersion,
+    cost: { knownUsd: .003, complete: false }, inputCount: 2 };
+  const sameDataset = { ...candidate, id: "later", createdAt: "2026-12-13T12:00:00Z", configuration: {
+    ...candidate.configuration, promptVersion: "latest-prompt", model: { ...candidate.configuration.model, model: "latest" },
+  } };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.endsWith("/workspace")) return Response.json({ workspaceId: "workspace" });
+    if (url.endsWith("/eval-reviewers") || url.includes("/eval/cases?")) return Response.json([]);
+    if (url.includes("cursor=older")) return Response.json({ runs: [older], nextCursor: null });
+    if (url.includes("/eval/runs?")) return Response.json({ runs: [candidate, between, sameDataset,
+      { ...baseline, id: "failed", status: "failed" }], nextCursor: "older" });
+    throw new Error("Unexpected URL " + url);
+  }));
+  renderEval(<EvalPanel owner={skill} />);
+  const chart = within(await screen.findByRole("region", { name: "Evaluation trends" }));
+  const graph = await chart.findByRole("application", { name: /Eval trend chart/ });
+  expect(chart.getByText("Showing 3 completed runs from the loaded history.")).toBeVisible();
+  expect(chart.getByText("0%")).toBeVisible();
+  expect(chart.getByText("100%")).toBeVisible();
+  expect(chart.getAllByRole("listitem").filter((item) => item.textContent?.startsWith("Different"))).toHaveLength(1);
+
+  act(() => graph.focus());
+  const firstPoint = await chart.findByRole("status");
+  expect(firstPoint).toHaveTextContent("First reviewer");
+  expect(firstPoint).toHaveTextContent("openai/gpt-base");
+  expect(firstPoint).toHaveTextContent("Prompt versionold-prompt");
+  expect(firstPoint).toHaveTextContent("Trials (scored inputs)2");
+  expect(firstPoint).toHaveTextContent("$0.0030 known");
+  expect(firstPoint).toHaveTextContent("Recall0%Precision—");
+  fireEvent.keyDown(graph, { key: "ArrowRight" });
+  expect(chart.queryByRole("status")).not.toBeInTheDocument();
+  fireEvent.keyDown(graph, { key: "ArrowRight" });
+  expect(await chart.findByRole("status")).toHaveTextContent("Second reviewer");
+  fireEvent.keyDown(graph, { key: "ArrowRight" });
+  expect(await chart.findByRole("status")).toHaveTextContent("latest-prompt".slice(0, 10));
+
+  fireEvent.click(screen.getByRole("button", { name: "Load more runs" }));
+  expect(await chart.findByText("Showing 4 completed runs from the loaded history.")).toBeVisible();
+  expect(chart.getByText(/Different dataset and scorer versions/)).toBeVisible();
+  expect(chart.getByText(/Different dataset versions/)).toBeVisible();
+  const history = within(screen.getByRole("table", { name: "Run history" }));
+  expect(history.getByRole("columnheader", { name: "Trials (scored inputs)" })).toBeVisible();
+  expect(within(history.getByRole("row", { name: /Older reviewer/ })).getByText("$0.00")).toBeVisible();
+  expect(history.getByRole("row", { name: /failed/ })).toBeVisible();
+});
+
 it("keeps an unlinked skill's cases and history readable and targets the selected reviewer after linking", async () => {
   let linked = false;
   let cases = [example];
@@ -101,6 +164,9 @@ it("keeps an unlinked skill's cases and history readable and targets the selecte
       ? [{ id: agent.id, name: "First reviewer" }, { id: reviewerId, name: "Second reviewer" }] : []);
     if (url.includes("/eval/runs?")) return Response.json({ runs: [baseline], nextCursor: null });
     if (url.includes("/eval/cases?")) return Response.json(cases);
+    if (url.endsWith("/eval/cases/preview")) return Response.json({ files: [
+      { path: "src/file.ts", rawRange: [0, rawDiff.length], spans: [{ startLine: 1, endLine: 2 }] },
+    ] });
     if (url.endsWith("/eval/cases")) {
       saves.push(JSON.parse(String(options?.body)));
       const created: EvalCaseDetail = { ...example, id: "new-case", name: "New clean fixture", revision: 1,
@@ -131,6 +197,8 @@ it("keeps an unlinked skill's cases and history readable and targets the selecte
   fireEvent.change(form.getByLabelText("Case name"), { target: { value: "New clean fixture" } });
   fireEvent.change(form.getByLabelText("Expectation"), { target: { value: "clean" } });
   fireEvent.change(form.getByLabelText("Unified diff"), { target: { value: rawDiff } });
+  fireEvent.click(form.getByRole("button", { name: "Preview diff" }));
+  expect(await form.findByText("1 file with selectable new-side lines")).toBeVisible();
   fireEvent.click(form.getByRole("button", { name: "Save eval case" }));
   expect(await screen.findByText("New clean fixture")).toBeVisible();
   expect(saves).toEqual([{ name: "New clean fixture", owner: skill, rawDiff, expectation: { kind: "clean" }, notes: "" }]);

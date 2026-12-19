@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { EvalExpectation } from '@devdigest/shared';
+import { EvalExpectation, EvalManualCasePreview } from '@devdigest/shared';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const server = '../src/vendor/shared/contracts/';
@@ -37,4 +37,9 @@ it('normalizes an omitted end line and rejects a backward range', () => {
   const point = { kind: 'must_find', file: 'src/example.ts', startLine: 5 };
   expect(EvalExpectation.parse(point)).toEqual({ ...point, endLine: 5 });
   expect(EvalExpectation.safeParse({ ...point, endLine: 4 }).success).toBe(false);
+});
+
+it('accepts a clean-only preview and requires selectable lines for each listed path', () => {
+  expect(EvalManualCasePreview.parse({ files: [] })).toEqual({ files: [] });
+  expect(EvalManualCasePreview.safeParse({ files: [{ path: 'src/removed.ts', rawRange: [0, 5], spans: [] }] }).success).toBe(false);
 });

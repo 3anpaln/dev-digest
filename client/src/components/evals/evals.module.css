@@ -27,6 +27,7 @@
 .caseStatus[data-status="Failed"] { background: var(--crit-bg); color: var(--crit); }
 .caseStatus[data-status="Draft"] { background: var(--warn-bg); color: var(--warn); }
 .muted { color: var(--text-secondary); font-size: 13px; }
+.trendWarnings { margin: 0; padding-inline-start: 22px; color: var(--warn); font-size: 13px; }
 .mono { font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
 .table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
 .table td, .table th { padding: 10px; border-bottom: 1px solid var(--border); }

@@ -3,7 +3,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   EvalCaseArchive, EvalCaseDetail, EvalCaseEdit, EvalCaseSummary, EvalConversion, EvalDatasetOwner, EvalDatasetRunDetail,
-  EvalDatasetRunSummary, EvalFindingPreview, EvalManualCase, EvalRunOptions, EvalRunPage, EvalRunPreview, EvalRunStart,
+  EvalDatasetRunSummary, EvalFindingPreview, EvalManualCase, EvalManualCasePreview, EvalManualCasePreviewInput,
+  EvalRunOptions, EvalRunPage, EvalRunPreview, EvalRunStart,
 } from "@devdigest/shared";
 import type { z } from "zod";
 import { api, apiFetch } from "../api";
@@ -94,6 +95,14 @@ export function useFindingEvalPreview(findingId: string | undefined) {
 type CaseWrite = { findingId: string; preview: z.infer<typeof EvalConversion> } |
   { manual: z.infer<typeof EvalManualCase> } | { id: string; edit: z.infer<typeof EvalCaseEdit> } |
   { id: string; confirm: number } | { id: string; archive: z.infer<typeof EvalCaseArchive> };
+
+export function useManualCasePreview() {
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (input: EvalManualCasePreviewInput) =>
+      api.post<EvalManualCasePreview>("/eval/cases/preview", input),
+  });
+}
 
 export function useSaveEvalCase() {
   const qc = useQueryClient();

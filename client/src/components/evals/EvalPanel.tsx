@@ -9,6 +9,7 @@ import { evalBusy, useEvalCases, useEvalReviewers, useEvalRuns } from "@/lib/hoo
 import { EvalCaseEditor } from "./EvalCaseEditor";
 import { EvalDialog, EvalWorkspaceGate } from "./EvalDialog";
 import { EvalRunDialog } from "./EvalRunDialog";
+import { EvalTrends } from "./EvalTrends";
 import { CompareEvalRuns, EvalRunDetails, EvalRunTable, Metrics } from "./EvalRunViews";
 import { EvalCaseList } from "./EvalCaseList";
 import styles from "./evals.module.css";
@@ -114,6 +115,7 @@ function OwnerEvals({ owner, dashboard }: { owner: EvalDatasetOwner; dashboard: 
       {history.isPending && <p role="status">Loading run history…</p>}
       {history.isError && <p role="alert">{history.error.message}{" "}<Button onClick={() => void history.refetch()}>Retry</Button></p>}
       {runs.length > 0 ? <>
+        <EvalTrends runs={runs} />
         <div className={styles.actions}><Button type="button" size="sm" disabled={pair.length !== 2} onClick={() => setCompare(true)}>
           Compare selected runs
         </Button></div>

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useState, type ReactNode } from "react";
 import type { EvalCaseDetail, EvalDatasetRunSummary, EvalFindingPreview, EvalRunOptions, EvalRunPreview } from "@devdigest/shared";
@@ -150,6 +150,108 @@ it("shows the source and frozen range of a draft and activates it only after exp
   fireEvent.click(screen.getByRole("button", { name: "Confirm eval case" }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(confirms).toEqual([{ revision: 2 }]);
+});
+
+it("keeps the latest pasted preview and saves the chosen file and inclusive range from it", async () => {
+  let resolveOld!: (response: Response) => void;
+  const oldPreview = new Promise<Response>((resolve) => { resolveOld = resolve; });
+  const oldDiff = preview.fixture.rawDiff;
+  const first = "--- a/src/old.ts\n+++ b/src/renamed.ts\n@@ -2 +2,2 @@\n-old\n+new\n+next\n@@ -20 +21 @@\n-old\n+new\n";
+  const second = "--- /dev/null\n+++ b/src/extra.ts\n@@ -0,0 +1 @@\n+extra";
+  const rawDiff = first + second;
+  const saves: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith("/workspace")) return Response.json({ workspaceId: "workspace" });
+    if (url.endsWith("/eval/cases/preview")) {
+      if (JSON.parse(String(options?.body)).rawDiff === oldDiff) return oldPreview;
+      return Response.json({ files: [
+        { path: "src/renamed.ts", rawRange: [0, first.length], spans: [{ startLine: 2, endLine: 3 }, { startLine: 21, endLine: 21 }] },
+        { path: "src/extra.ts", rawRange: [first.length, rawDiff.length], spans: [{ startLine: 1, endLine: 1 }] },
+      ] });
+    }
+    if (url.endsWith("/eval/cases")) {
+      saves.push(JSON.parse(String(options?.body)));
+      return Response.json({ id: findingId, owner: skill });
+    }
+    throw new Error("Unexpected URL " + url);
+  }));
+  const close = vi.fn();
+  renderEval(<EvalCaseEditor owner={skill} onClose={close} />);
+  const diffInput = screen.getByLabelText("Unified diff");
+  const previewButton = screen.getByRole("button", { name: "Preview diff" });
+  const save = screen.getByRole("button", { name: "Save eval case" });
+  fireEvent.change(screen.getByLabelText("Case name"), { target: { value: "Manual expectation" } });
+  fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Keep this note" } });
+  fireEvent.change(diffInput, { target: { value: oldDiff } });
+  fireEvent.click(previewButton);
+  expect(await screen.findByText("Parsing diff…")).toBeVisible();
+  fireEvent.change(diffInput, { target: { value: rawDiff } });
+  await waitFor(() => expect(previewButton).toBeEnabled());
+  fireEvent.click(previewButton);
+  const fileInput = await screen.findByLabelText("File");
+  await act(async () => resolveOld(Response.json({ files: [{ path: "src/sample.ts",
+    rawRange: [0, oldDiff.length], spans: [{ startLine: 2, endLine: 3 }] }] })));
+  expect(screen.queryByRole("option", { name: "src/sample.ts" })).not.toBeInTheDocument();
+
+  fireEvent.change(fileInput, { target: { value: "src/renamed.ts" } });
+  expect(screen.getByRole("option", { name: "Line 21" })).toBeVisible();
+  fireEvent.change(screen.getByLabelText("End line (optional)"), { target: { value: 21 } });
+  fireEvent.click(save);
+  expect(screen.getByRole("alert")).toHaveFocus();
+  expect(screen.getByRole("alert")).toHaveTextContent("selected new-side span");
+  expect(diffInput).toHaveValue(rawDiff);
+  expect(screen.getByLabelText("Notes")).toHaveValue("Keep this note");
+  expect(saves).toEqual([]);
+
+  fireEvent.change(fileInput, { target: { value: "src/extra.ts" } });
+  expect(screen.getByLabelText("Start line")).toHaveValue(1);
+  expect(screen.getByLabelText("End line (optional)")).toHaveValue(null);
+  fireEvent.change(screen.getByLabelText("Expectation"), { target: { value: "must_not_flag" } });
+  fireEvent.change(fileInput, { target: { value: "src/renamed.ts" } });
+  fireEvent.change(screen.getByLabelText("End line (optional)"), { target: { value: 3 } });
+  expect(screen.getByText("Expected location src/renamed.ts:2–3")).toBeVisible();
+  fireEvent.click(save);
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(saves).toEqual([{ name: "Manual expectation", owner: skill, rawDiff, notes: "Keep this note",
+    expectation: { kind: "must_not_flag", file: "src/renamed.ts", startLine: 2, endLine: 3 } }]);
+});
+
+it("retains invalid pasted input, reports the size limit, and recovers with a clean-only preview", async () => {
+  const rawDiff = "--- a/src/removed.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-removed";
+  const saves: unknown[] = [];
+  const requests = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith("/workspace")) return Response.json({ workspaceId: "workspace" });
+    if (url.endsWith("/eval/cases/preview")) return JSON.parse(String(options?.body)).rawDiff === rawDiff
+      ? Response.json({ files: [] })
+      : Response.json({ error: { message: "Provide a unified diff with valid file hunks." } }, { status: 422 });
+    if (url.endsWith("/eval/cases")) {
+      saves.push(JSON.parse(String(options?.body)));
+      return Response.json({ id: findingId, owner: skill });
+    }
+    throw new Error("Unexpected URL " + url);
+  });
+  vi.stubGlobal("fetch", requests);
+  const close = vi.fn();
+  renderEval(<EvalCaseEditor owner={skill} onClose={close} />);
+  const diffInput = screen.getByLabelText("Unified diff");
+  const previewButton = screen.getByRole("button", { name: "Preview diff" });
+  fireEvent.change(screen.getByLabelText("Case name"), { target: { value: "Clean deletion" } });
+  fireEvent.change(diffInput, { target: { value: "not a patch" } });
+  fireEvent.click(previewButton);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Provide a unified diff");
+  expect(diffInput).toHaveValue("not a patch");
+  fireEvent.change(diffInput, { target: { value: "é".repeat(262145) } });
+  fireEvent.click(previewButton);
+  expect(screen.getByRole("alert")).toHaveTextContent("512 KiB");
+  expect(requests.mock.calls.filter(([url]) => url.endsWith("/eval/cases/preview"))).toHaveLength(1);
+
+  fireEvent.change(diffInput, { target: { value: rawDiff } });
+  fireEvent.click(previewButton);
+  expect(await screen.findByText("This diff supports an expectation for the entire diff.")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Expectation"), { target: { value: "clean" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save eval case" }));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(saves).toEqual([{ name: "Clean deletion", owner: skill, rawDiff, notes: "", expectation: { kind: "clean" } }]);
 });
 
 it("reuses the idempotency key after an ambiguous server response for the same plan", async () => {
