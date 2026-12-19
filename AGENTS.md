@@ -46,6 +46,8 @@ Install with `pnpm install --frozen-lockfile` in `evals/`. When changing a skill
 
 ## Task completion
 
+For delegated implementation planning, use the [planner handoff](docs/development-agents.md#planner-handoff). During implementation, follow the [shared verification workflow](.claude/skills/implement/SKILL.md#2-implement-and-check-the-candidate).
+
 For a manual PR self review, use the [PR Self Review skill](.claude/skills/pr-self-review/SKILL.md). When asked to open a GitHub PR, use `node scripts/pr-open.mjs --base <target-branch>` from the root.
 
 After verification and before the final response for each task, follow the [engineering-insights skill](.claude/skills/engineering-insights/SKILL.md).

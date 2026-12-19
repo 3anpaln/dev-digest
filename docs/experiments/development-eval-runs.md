@@ -44,3 +44,16 @@ EVAL_BACKEND=codex EVAL_MODEL=gpt-6-sol EVAL_JUDGE_MODEL=gpt-6-sol pnpm run eval
 ```
 
 The local harness writes case records to `evals/results/records.jsonl`. The two temporary agent copies had no Git metadata, so their raw records report an unknown SHA. The definition hashes above identify those inputs.
+
+## Workflow changes from the December retrospectives
+
+On 2026-12-19, the CI selector scheduled the workflow tier and reported missing dedicated suites for `implement` and `implementation-planner`. Focused subscription run `20261219T161345` was blocked by Claude authentication. The harness also received a filesystem permission error when it tried to save that result.
+
+The two planner definitions matched in a static comparison, and the new workflow references resolved. Six offline tests for CI selection and Codex trace parsing passed in one Vitest invocation. Live planner handoff behavior and changes in token and tool-call counts still need a comparable implementation run. [Workflow guidance](../development-agents.md#planner-handoff)
+
+### Follow-up task
+
+- [ ] Add a dedicated workflow eval under `evals/workflow/` for short planner handoffs and batched verification.
+  - Give the planner a scoped brief and a referenced spec with stable acceptance IDs. Require the resulting plan to map every in-scope criterion to an observable check.
+  - Exercise a verification round with a failing check and a required check that self-skips because a prerequisite is missing. Require both outcomes to appear under their original check IDs and the skipped requirement to be marked blocked even if the runner exits successfully for that check.
+  - Run the same fixture before and after the workflow change where practical. Record first-response input tokens per planner, root tool calls, and acceptance coverage alongside the run IDs. [Retro baselines](../retros/ledger.md#L8)
