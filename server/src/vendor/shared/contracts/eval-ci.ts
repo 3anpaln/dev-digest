@@ -150,6 +150,7 @@ export type CiFile = z.infer<typeof CiFile>;
  * resolved to `.devdigest/skills/<slug>.md`.
  */
 export const AgentManifest = z.object({
+  agent_id: z.string().uuid().optional(),
   name: z.string().min(1),
   provider: Provider.default('openrouter'),
   model: z.string().min(1),
@@ -226,6 +227,8 @@ export type CiRun = z.infer<typeof CiRun>;
  * Ingested back on refresh to populate `ci_runs` (L06).
  */
 export const CiResultArtifact = z.object({
+  agent_id: z.string().uuid().optional(),
+  verdict: z.enum(['APPROVE', 'REQUEST_CHANGES', 'COMMENT']).optional(),
   findings_count: z.number().int(),
   critical: z.number().int().nullish(),
   warning: z.number().int().nullish(),

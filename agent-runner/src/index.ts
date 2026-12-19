@@ -20,6 +20,9 @@
 import path from 'node:path';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
+import { OpenAIProvider } from '../../server/src/adapters/llm/openai.js';
+import { AnthropicProvider } from '../../server/src/adapters/llm/anthropic.js';
+import { loadManifest } from './manifest.js';
 import { runCi, type PostAs } from './run.js';
 
 function resolvePostAs(value: string | undefined): PostAs {
@@ -36,7 +39,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // key still constructs the provider; the first `completeStructured` call
   // will fail (and be caught by `runCi`'s hard-fail path) rather than the
   // runner crashing before it can report a clear error.
-  const llm = new OpenRouterProvider(env.OPENROUTER_API_KEY ?? '');
+  const provider = loadManifest(devdigestDir).provider;
+  const llm = provider === 'openai'
+    ? new OpenAIProvider(env.OPENAI_API_KEY ?? '')
+    : provider === 'anthropic'
+      ? new AnthropicProvider(env.ANTHROPIC_API_KEY ?? '')
+      : new OpenRouterProvider(env.OPENROUTER_API_KEY ?? '');
 
   const result = await runCi({
     devdigestDir,
@@ -56,6 +64,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
       `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
         `gateTriggered=${result.gateTriggered} posted=${result.posted.kind}`,
     );
+    console.log(`DEVDIGEST_CI_RESULT=${Buffer.from(JSON.stringify(result.artifact)).toString('base64')}`);
   }
   return result.exitCode;
 }

@@ -314,6 +314,7 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     expect(artifact.critical).toBe(1);
     expect(artifact.pr_number).toBe(42);
     expect(artifact.agent).toBe('Security Reviewer');
+    expect(artifact.verdict).toBe('REQUEST_CHANGES');
   });
 
   it('Q5: an LLM/model-call error hard-fails — non-zero exit, error status, nothing posted, no artifact, no synthetic review', async () => {

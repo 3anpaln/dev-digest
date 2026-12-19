@@ -191,10 +191,22 @@ export interface GitHubClient {
    * fast-forwards it. Idempotent: re-publishing just adds a new commit.
    */
   commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
+  /** CI publisher that only advances the install branch and never force-updates it. */
+  commitCiFiles?(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string; unchanged?: boolean }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   getDocument?(repo: RepoRef, ref: string, path: string, maxBytes: number): Promise<string | null>;
+  listCiWorkflowRuns?(repo: RepoRef): Promise<Array<{
+    id: number; attempt: number | undefined; event: string; status: string | null; conclusion: string | null;
+    url: string; createdAt: string; prNumbers: number[]; sameRepo: boolean;
+    baseBranches: string[]; workflowPath: string;
+  }>>;
+  listCiJobs?(repo: RepoRef, runId: number): Promise<Array<{
+    id: number; name: string; conclusion: string | null; url: string | null;
+    startedAt: string | null; completedAt: string | null;
+  }>>;
+  getCiJobLogs?(repo: RepoRef, jobId: number): Promise<Buffer>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }

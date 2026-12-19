@@ -14,6 +14,7 @@ import type {
   IssueMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { createHash } from 'node:crypto';
 
 const TIMEOUT = 30_000;
 
@@ -39,7 +40,42 @@ export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
 
   constructor(token: string) {
+    this.token = token;
     this.octokit = new Octokit({ auth: token });
+  }
+
+  private token: string;
+
+  async listCiWorkflowRuns(repo: RepoRef) {
+    const { data } = await this.octokit.rest.actions.listWorkflowRunsForRepo({
+      owner: repo.owner, repo: repo.name, per_page: 100,
+    });
+    return data.workflow_runs.filter((run) => run.path === '.github/workflows/devdigest-review.yml').map((run) => ({
+      id: run.id, attempt: run.run_attempt, event: run.event, status: run.status,
+      conclusion: run.conclusion, url: run.html_url, createdAt: run.created_at,
+      prNumbers: (run.pull_requests ?? []).map((pr) => pr.number),
+      sameRepo: run.head_repository?.full_name === `${repo.owner}/${repo.name}`,
+      baseBranches: (run.pull_requests ?? []).map((pr) => pr.base.ref),
+      workflowPath: run.path,
+    }));
+  }
+
+  async listCiJobs(repo: RepoRef, runId: number) {
+    const { data } = await this.octokit.rest.actions.listJobsForWorkflowRun({
+      owner: repo.owner, repo: repo.name, run_id: runId, per_page: 100,
+    });
+    return data.jobs.map((job) => ({ id: job.id, name: job.name, conclusion: job.conclusion,
+      url: job.html_url, startedAt: job.started_at, completedAt: job.completed_at }));
+  }
+
+  async getCiJobLogs(repo: RepoRef, jobId: number): Promise<Buffer> {
+    const url = `https://api.github.com/repos/${repo.owner}/${repo.name}/actions/jobs/${jobId}/logs`;
+    const redirect = await fetch(url, { headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, redirect: 'manual' });
+    const location = redirect.headers.get('location');
+    if (!location) throw new Error(`GitHub did not return job logs (${redirect.status})`);
+    const response = await fetch(location);
+    if (!response.ok) throw new Error(`Could not download GitHub job logs (${response.status})`);
+    return Buffer.from(await response.arrayBuffer());
   }
 
   async listPullRequests(repo: RepoRef): Promise<PrMeta[]> {
@@ -353,6 +389,46 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+  }
+
+  /** CI-specific atomic publish. It never force-updates an existing branch. */
+  async commitCiFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string; unchanged?: boolean }> {
+    return withRetry(() => withTimeout((async () => {
+      const { owner, name } = repo;
+      const git = this.octokit.rest.git;
+      let parentSha: string;
+      let branchExists = false;
+      try {
+        const branch = await git.getRef({ owner, repo: name, ref: `heads/${payload.branch}` });
+        parentSha = branch.data.object.sha;
+        branchExists = true;
+      } catch (error) {
+        if ((error as { status?: number }).status !== 404) throw error;
+        const base = await git.getRef({ owner, repo: name, ref: `heads/${payload.base}` });
+        parentSha = base.data.object.sha;
+      }
+      const parent = await git.getCommit({ owner, repo: name, commit_sha: parentSha });
+      if (branchExists) {
+        const current = await git.getTree({ owner, repo: name, tree_sha: parent.data.tree.sha, recursive: '1' });
+        const blobs = new Map(current.data.tree.filter((entry) => entry.type === 'blob').map((entry) => [entry.path, entry.sha]));
+        const alreadyPublished = payload.files.every((file) => {
+          const content = Buffer.from(file.contents, 'utf8');
+          const expected = createHash('sha1').update(`blob ${content.length}\0`).update(content).digest('hex');
+          return blobs.get(file.path) === expected;
+        });
+        if (alreadyPublished) return { branch: payload.branch, unchanged: true };
+      }
+      const tree = await git.createTree({ owner, repo: name, base_tree: parent.data.tree.sha,
+        tree: payload.files.map((file) => ({ path: file.path, mode: '100644', type: 'blob', content: file.contents })) });
+      const commit = await git.createCommit({ owner, repo: name, message: payload.message,
+        tree: tree.data.sha, parents: [parentSha] });
+      if (branchExists) {
+        await git.updateRef({ owner, repo: name, ref: `heads/${payload.branch}`, sha: commit.data.sha, force: false });
+      } else {
+        await git.createRef({ owner, repo: name, ref: `refs/heads/${payload.branch}`, sha: commit.data.sha });
+      }
+      return { branch: payload.branch };
+    })(), TIMEOUT));
   }
 
   async findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null> {
