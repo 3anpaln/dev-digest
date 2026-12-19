@@ -10,7 +10,9 @@ export interface BuildResultArtifactInput {
   costUsd: number | null;
   durationMs: number;
   agent: string;
+  agentId?: string;
   prNumber: number;
+  verdict: NonNullable<CiResultArtifact['verdict']>;
 }
 
 function severityCounts(findings: Finding[]): { critical: number; warning: number; suggestion: number } {
@@ -39,8 +41,10 @@ export function buildResultArtifact(input: BuildResultArtifactInput): CiResultAr
     cost_usd: input.costUsd,
     duration_ms: input.durationMs,
     agent: input.agent,
+    ...(input.agentId ? { agent_id: input.agentId } : {}),
     version: RUNNER_VERSION,
     pr_number: input.prNumber,
+    verdict: input.verdict,
   };
   const result = CiResultArtifact.safeParse(candidate);
   if (!result.success) {

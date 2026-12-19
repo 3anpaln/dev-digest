@@ -10,6 +10,7 @@ import { ConfigTab } from "./_components/ConfigTab";
 import { SkillsTab } from "./_components/SkillsTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
+import { AgentCiTab } from "@/components/ci/AgentCiTab";
 
 type EditorProps = { agent: Agent; tab: string; onTab: (t: string) => void };
 
@@ -48,6 +49,7 @@ function AgentPanels({ agent, tab, onTab }: EditorProps) {
           </div>
         )}
         {tab === "evals" && <EvalPanel owner={{ kind: "agent", id: agent.id }} />}
+        {tab === "ci" && <AgentCiTab agent={agent} />}
       </div>
     </div>
   );

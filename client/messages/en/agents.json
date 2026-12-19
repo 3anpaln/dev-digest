@@ -48,6 +48,7 @@
       "skills": "Skills",
       "context": "Context",
       "evals": "Evals",
+      "ci": "CI",
       "stats": "Stats",
       "ci": "CI"
     }

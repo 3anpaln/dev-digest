@@ -4,9 +4,10 @@ The **DevDigest CI runner** — a standalone CLI that runs a DevDigest review ag
 inside a *target repository's own CI* (GitHub Actions), entirely outside this
 repo's server, its DI graph, and its Postgres instance.
 
-`src/index.ts` is `ncc`-bundled into a single self-contained `dist/index.js`,
-embedded as `.devdigest/runner/index.js` in the exported `devdigest/ci` PR, and
-executed by the target repo's workflow as `node .devdigest/runner/index.js`.
+`ncc` bundles `src/index.ts` and writes the entry point, package metadata, and
+any runtime chunks to `dist/`. The export must preserve these files together
+under `.devdigest/runner/`. The target workflow executes
+`node .devdigest/runner/index.js`.
 
 ## What it does
 

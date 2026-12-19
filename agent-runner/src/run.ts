@@ -144,7 +144,9 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       costUsd: outcome.costUsd,
       durationMs,
       agent: manifest.name,
+      agentId: manifest.agent_id,
       prNumber: ctx.prNumber,
+      verdict: payload.event,
     });
     writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
 
