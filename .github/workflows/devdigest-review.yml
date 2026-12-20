@@ -15,7 +15,9 @@ jobs:
         run: |
           git init .
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git -c http.extraheader="AUTHORIZATION: bearer $GITHUB_TOKEN" fetch --no-tags --depth=1 origin "$BASE_SHA"
+          GIT_AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          printf '::add-mask::%s\n' "$GIT_AUTH"
+          GIT_AUTH_HEADER="AUTHORIZATION: basic $GIT_AUTH" GIT_TERMINAL_PROMPT=0 git --config-env=http.https://github.com/.extraheader=GIT_AUTH_HEADER fetch --no-tags --depth=1 origin "$BASE_SHA"
           git checkout --detach FETCH_HEAD
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

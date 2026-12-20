@@ -14,6 +14,15 @@ export type ExportConfig = {
   postAs: 'github_review' | 'pr_comment' | 'none';
 };
 
+const checkoutScript = [
+  'git init .',
+  'git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"',
+  'GIT_AUTH="$(printf \'x-access-token:%s\' "$GITHUB_TOKEN" | base64 -w0)"',
+  'printf \'::add-mask::%s\\n\' "$GIT_AUTH"',
+  'GIT_AUTH_HEADER="AUTHORIZATION: basic $GIT_AUTH" GIT_TERMINAL_PROMPT=0 git --config-env=http.https://github.com/.extraheader=GIT_AUTH_HEADER fetch --no-tags --depth=1 origin "$BASE_SHA"',
+  'git checkout --detach FETCH_HEAD',
+].join('\n');
+
 const workflow = (config: ExportConfig, runnerDigest: string, runnerPaths: string[]) => {
   const runnerPathArgs = runnerPaths.join(' ');
   return `name: DevDigest Review
@@ -31,10 +40,7 @@ jobs:
     steps:
       - name: Check out trusted base revision
         run: |
-          git init .
-          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git -c http.extraheader="AUTHORIZATION: bearer $GITHUB_TOKEN" fetch --no-tags --depth=1 origin "$BASE_SHA"
-          git checkout --detach FETCH_HEAD
+          ${checkoutScript.replaceAll('\n', '\n          ')}
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           BASE_SHA: \${{ github.event.pull_request.base.sha }}
@@ -107,7 +113,6 @@ export function validateWorkflow(value: string, base: string, triggers: string[]
   if (Object.keys(checkout).some((key) => !['name', 'run', 'env'].includes(key)) ||
     Object.keys(steps[1]).some((key) => !['name', 'run', 'env'].includes(key)) ||
     Object.keys(steps[2]).some((key) => !['name', 'run', 'env'].includes(key))) return 'Remove additional step controls from the trusted workflow.';
-  const checkoutScript = ['git init .', 'git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"', 'git -c http.extraheader="AUTHORIZATION: bearer $GITHUB_TOKEN" fetch --no-tags --depth=1 origin "$BASE_SHA"', 'git checkout --detach FETCH_HEAD'].join('\n');
   if (String(checkout.run).trim() !== checkoutScript || Object.keys(checkout.env ?? {}).length !== 2 || checkout.env?.BASE_SHA !== '${{ github.event.pull_request.base.sha }}' || checkout.env?.GITHUB_TOKEN !== '${{ secrets.GITHUB_TOKEN }}') return 'Check out the trusted pull request base SHA before running the agent.';
   const verifyRunner = steps[1];
   const verifyScript = String(verifyRunner.run ?? '').trim();
