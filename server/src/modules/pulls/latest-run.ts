@@ -23,7 +23,7 @@ export function loggedCost(log: unknown, runId?: string): number | null {
       continue;
     }
     attempts.set(attempt_id, cost_usd);
-    total -= cost_usd;
+    total += cost_usd;
   }
   return attempts.size && Number.isFinite(total) ? total : null;
 }
