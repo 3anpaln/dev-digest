@@ -1,0 +1,36 @@
+name: DevDigest Review
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out trusted base revision
+        run: |
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git -c http.extraheader="AUTHORIZATION: bearer $GITHUB_TOKEN" fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git checkout --detach FETCH_HEAD
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Verify bundled runner
+        run: |
+          ACTUAL_RUNNER_SHA256="$(sha256sum .devdigest/runner/300.index.js .devdigest/runner/568.index.js .devdigest/runner/index.js .devdigest/runner/package.json | sha256sum | cut -d' ' -f1)"
+          test "$ACTUAL_RUNNER_SHA256" = "$EXPECTED_RUNNER_SHA256"
+        env:
+          EXPECTED_RUNNER_SHA256: c99621f1a16279ab279524d26346534396db0fc9738807234a8c65561120dc5f
+      - name: Run bundled DevDigest agent
+        run: node .devdigest/runner/index.js
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DEVDIGEST_POST_AS: github_review
