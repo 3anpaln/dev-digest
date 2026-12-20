@@ -18,6 +18,8 @@ dashboard screens.)
 
 ## UI route map
 
+To reopen a saved multi-agent review, choose **Run history** from **Multi-Agent Review** and select the run by its pull request and start time. Choose **Load older runs** to browse earlier launches.
+
 Routes (`src/app/**/page.tsx`) and the API surface each leans on (via
 `src/lib/hooks/*` → `src/lib/api.ts`):
 
