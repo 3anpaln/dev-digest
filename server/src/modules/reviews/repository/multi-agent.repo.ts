@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../../../db/client.js';
 import { agentRuns, findings, multiAgentRuns, pullRequests, repos, reviews, runTraces } from '../../../db/schema.js';
 
@@ -54,4 +55,26 @@ export function groupRows(db: Db, workspaceId: string, groupId: string) {
     .leftJoin(findings, eq(findings.reviewId, reviews.id))
     .where(and(eq(multiAgentRuns.workspaceId, workspaceId), eq(multiAgentRuns.id, groupId)))
     .orderBy(asc(agentRuns.ranAt), asc(agentRuns.id), asc(findings.id));
+}
+
+export function listGroups(db: Db, workspaceId: string, limit: number, cursor?: string) {
+  const anchor = alias(multiAgentRuns, 'history_anchor');
+  const before = cursor === undefined ? undefined : sql`
+    (${multiAgentRuns.ranAt}, ${multiAgentRuns.id}) < (${
+      db.select({ ranAt: anchor.ranAt, id: anchor.id }).from(anchor)
+        .where(and(eq(anchor.workspaceId, workspaceId), eq(anchor.id, cursor)))
+    })`;
+
+  return db.select({
+    id: multiAgentRuns.id,
+    pr_number: pullRequests.number,
+    pr_title: pullRequests.title,
+    repo_full_name: repos.fullName,
+    ranAt: multiAgentRuns.ranAt,
+  }).from(multiAgentRuns)
+    .innerJoin(pullRequests, and(eq(pullRequests.id, multiAgentRuns.prId), eq(pullRequests.workspaceId, workspaceId)))
+    .innerJoin(repos, and(eq(repos.id, pullRequests.repoId), eq(repos.workspaceId, workspaceId)))
+    .where(and(eq(multiAgentRuns.workspaceId, workspaceId), before))
+    .orderBy(desc(multiAgentRuns.ranAt), desc(multiAgentRuns.id))
+    .limit(limit);
 }

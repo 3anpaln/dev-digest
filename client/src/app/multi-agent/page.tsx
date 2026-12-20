@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, EmptyState, Icon } from "@devdigest/ui";
@@ -16,14 +17,19 @@ export default function ConfigureReviewPage() {
   const [launching, setLaunching] = useState(false);
   const repo = repos.data?.find(({ id }) => id === repoId);
   const pulls = usePulls(repo?.id);
-  const available = pulls.data?.filter(({ id }) => id) ?? [];
+  const available = pulls.data
+    ?.filter(({ id }) => id)
+    .sort((a, b) => b.number - a.number) ?? [];
   const pull = available.find(({ id }) => id === prId);
 
   return <AppShell crumb={[{ label: "Multi-Agent Review" }, { label: "Configure run" }]}>
     <section className={styles.configure}>
-      <header className={styles.intro}>
-        <h1>Run a Multi-Agent Review</h1>
-        <p>Choose a pull request and the agents you want to run in parallel.</p>
+      <header className={styles.controls}>
+        <div className={styles.intro}>
+          <h1>Run a Multi-Agent Review</h1>
+          <p>Choose a pull request and the agents you want to run in parallel.</p>
+        </div>
+        <Link href="/multi-agent/history" className={styles.actionLink}><Icon.History size={14} aria-hidden />Run history</Link>
       </header>
       <div className={styles.scope}>
         <label className={styles.field}>Repository

@@ -34,3 +34,13 @@ export const GroupedReview = z.object({
   })),
 });
 export type GroupedReview = z.infer<typeof GroupedReview>;
+
+export const GroupedReviewHistory = z.object({
+  runs: z.array(GroupedReview.pick({ id: true, pr_number: true }).extend({
+    pr_title: z.string(),
+    repo_full_name: z.string(),
+    ran_at: z.string().datetime(),
+  })),
+  next_cursor: z.string().uuid().nullable(),
+});
+export type GroupedReviewHistory = z.infer<typeof GroupedReviewHistory>;

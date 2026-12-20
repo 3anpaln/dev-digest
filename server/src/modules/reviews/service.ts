@@ -8,7 +8,7 @@ import { ReviewRunExecutor, type Logger, type ReviewJob } from './run-executor.j
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { loggedCost } from '../pulls/latest-run.js';
 import { findingRowToDto, reviewToDto } from './helpers.js';
-import type { GroupedReview, GroupedReviewChild, ReviewAgentEstimate } from '@devdigest/shared';
+import type { GroupedReview, GroupedReviewChild, GroupedReviewHistory, ReviewAgentEstimate } from '@devdigest/shared';
 import { groupFindings, HISTORY_LIMIT, HISTORY_WINDOW_MS, medianEstimate } from './grouped-review-policy.js';
 import { wrapUntrusted } from '@devdigest/reviewer-core';
 import { isStudioSkill } from '../skills/repository.js';
@@ -215,6 +215,12 @@ export class ReviewService {
         cost_usd: medianEstimate(history.map((row) => loggedCost(row.log, row.id))),
       };
     }));
+  }
+
+  async groupedReviewHistory(workspaceId: string, limit: number, cursor?: string): Promise<GroupedReviewHistory> {
+    const rows = await this.repo.listGroups(workspaceId, limit + 1, cursor);
+    const runs = rows.slice(0, limit).map(({ ranAt, ...run }) => ({ ...run, ran_at: ranAt.toISOString() }));
+    return { runs, next_cursor: rows.length > limit ? runs.at(-1)!.id : null };
   }
 
   async groupedReview(workspaceId: string, id: string): Promise<GroupedReview> {

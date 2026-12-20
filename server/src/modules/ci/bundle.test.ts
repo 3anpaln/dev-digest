@@ -19,6 +19,9 @@ describe('CI export bundle', () => {
     expect(files.some((file) => file.path.endsWith('.devdigest/runner/300.index.js'))).toBe(true);
     expect(files.find((file) => file.path === '.github/workflows/devdigest-review.yml')?.contents).toContain('pull_request_target');
     expect(files.find((file) => file.path === '.github/workflows/devdigest-review.yml')?.contents).toContain('Verify bundled runner');
+    const workflow = files.find((file) => file.path === '.github/workflows/devdigest-review.yml')!.contents;
+    expect(workflow).toContain('AUTHORIZATION: basic $GIT_AUTH');
+    expect(workflow).toContain("printf '::add-mask::%s\\n'");
   });
 
   it.each(['openrouter', 'openai', 'anthropic'])('validates the trusted workflow for %s', async (provider) => {
