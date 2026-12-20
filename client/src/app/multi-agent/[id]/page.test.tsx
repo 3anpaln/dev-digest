@@ -57,6 +57,7 @@ describe("Multi-Agent Review results", () => {
     </QueryClientProvider>);
 
     expect(await screen.findByText("Provider unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Run history" })).toHaveAttribute("href", "/multi-agent/history");
     expect(screen.getByText("done")).toBeInTheDocument();
     expect(screen.getByText("$0.00")).toBeInTheDocument();
     const generalAccent = screen.getByRole("heading", { name: "General Reviewer" })

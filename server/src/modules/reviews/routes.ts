@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { GroupedReview, ReviewAgentEstimate, RunRequest, Severity, Verdict } from '@devdigest/shared';
+import { GroupedReview, GroupedReviewHistory, ReviewAgentEstimate, RunRequest, Severity, Verdict } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { z } from 'zod';
 import { getContext } from '../_shared/context.js';
@@ -82,6 +82,19 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
   }, async (req) => {
     const { workspaceId } = await getContext(container, req);
     return service.agentEstimates(workspaceId, req.params.id);
+  });
+
+  app.get('/multi-agent-runs', {
+    schema: {
+      querystring: z.object({
+        cursor: z.string().uuid().optional(),
+        limit: z.coerce.number().int().min(1).max(50).default(25),
+      }).strict(),
+      response: { 200: GroupedReviewHistory },
+    },
+  }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return service.groupedReviewHistory(workspaceId, req.query.limit, req.query.cursor);
   });
 
   app.get('/multi-agent-runs/:id', {

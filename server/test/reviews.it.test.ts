@@ -169,6 +169,38 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     }
   });
 
+  it('pages saved multi-agent runs in workspace order, including repeat launches for the same PR', async () => {
+    const { db } = pg.handle;
+    const { repo, pr } = await setupRepoAndPr(db, workspaceId);
+    const [foreign] = await db.insert(t.workspaces).values({ name: 'Foreign run history' }).returning();
+    const foreignPr = (await setupRepoAndPr(db, foreign!.id)).pr;
+    const olderId = '00000000-0000-4000-8000-000000000001';
+    const newerId = '00000000-0000-4000-8000-000000000002';
+    const ranAt = new Date('2026-12-19T12:00:00.000Z');
+    const [, , foreignRun] = await db.insert(t.multiAgentRuns).values([
+      { id: olderId, workspaceId, prId: pr.id, ranAt },
+      { id: newerId, workspaceId, prId: pr.id, ranAt },
+      { workspaceId: foreign!.id, prId: foreignPr.id, ranAt: new Date('2026-12-20T12:00:00.000Z') },
+    ]).returning();
+    await db.insert(t.agentRuns).values({ workspaceId, prId: pr.id, status: 'done' });
+    const app = await appWith(REVIEW_FIXTURE);
+    try {
+      const url = '/multi-agent-runs?limit=1';
+      const summary = { pr_number: pr.number, pr_title: pr.title, repo_full_name: repo.fullName, ran_at: ranAt.toISOString() };
+      const first = await app.inject({ url });
+      expect(first.statusCode).toBe(200);
+      expect(first.json()).toEqual({ runs: [{ id: newerId, ...summary }], next_cursor: newerId });
+      const next = await app.inject({ url: `${url}&cursor=${newerId}` });
+      expect(next.statusCode).toBe(200);
+      expect(next.json()).toEqual({ runs: [{ id: olderId, ...summary }], next_cursor: null });
+      expect((await app.inject({ url: `${url}&cursor=${foreignRun!.id}` })).json()).toEqual({ runs: [], next_cursor: null });
+      expect((await app.inject({ url: `${url}&cursor=invalid` })).statusCode).toBe(422);
+      expect((await app.inject({ url: `/multi-agent-runs/${newerId}` })).statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('launches the selected children concurrently, keeps membership, and rolls back a failed launch', async () => {
     const { db } = pg.handle;
     const { pr } = await setupRepoAndPr(db, workspaceId);

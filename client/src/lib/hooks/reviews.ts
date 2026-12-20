@@ -6,6 +6,7 @@ import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, API_BASE } from "../api";
 import { notify } from "../toast";
+import { groupedReviewHistoryKey } from "./grouped-review";
 import type {
   FindingActionKind,
   PrIntentRecord,
@@ -155,11 +156,12 @@ export function useRunReview() {
         ...(agentIds ? { agentIds } : {}),
         ...(all ? { all } : {}),
       }),
-    onSuccess: (_d, { prId }) => {
+    onSuccess: ({ multi_agent_run_id }, { prId }) => {
       qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
       qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
       qc.invalidateQueries({ queryKey: prIntentKey(prId) });
+      if (multi_agent_run_id) void qc.invalidateQueries({ queryKey: groupedReviewHistoryKey });
     },
   });
 }

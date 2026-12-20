@@ -88,7 +88,10 @@ export default function GroupedResultsPage() {
           {group && <p><Link className={styles.textLink} href={prHref}>PR #{group.pr_number}</Link>
             <span> · {group.children.length} {group.children.length === 1 ? "agent" : "agents"}</span></p>}
         </div>
-        <Link href="/multi-agent" className={styles.actionLink}><Icon.Settings size={14} aria-hidden />Configure run</Link>
+        <div className={styles.headerActions}>
+          <Link href="/multi-agent/history" className={styles.actionLink}><Icon.History size={14} aria-hidden />Run history</Link>
+          <Link href="/multi-agent" className={styles.actionLink}><Icon.Settings size={14} aria-hidden />Configure run</Link>
+        </div>
       </header>
       {query.isPending && <p role="status">Loading review results…</p>}
       {query.isError && <p role="alert">Could not load review results. <Button size="sm" onClick={() => void query.refetch()}>Retry</Button></p>}

@@ -41,6 +41,10 @@ export class ReviewRepository {
     return multiAgentRepo.groupRows(this.db, workspaceId, groupId);
   }
 
+  listGroups(workspaceId: string, limit: number, cursor?: string) {
+    return multiAgentRepo.listGroups(this.db, workspaceId, limit, cursor);
+  }
+
   constructor(private db: Db) {}
 
   transaction<T>(work: (repo: ReviewRepository) => Promise<T>): Promise<T> {
