@@ -206,7 +206,7 @@ export interface GitHubClient {
     id: number; name: string; conclusion: string | null; url: string | null;
     startedAt: string | null; completedAt: string | null;
   }>>;
-  getCiJobLogs?(repo: RepoRef, jobId: number): Promise<Buffer>;
+  getCiJobLogs?(repo: RepoRef, jobId: number): Promise<string>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }

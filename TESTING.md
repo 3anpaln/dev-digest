@@ -61,6 +61,14 @@ read-only result recovery, and response bounds.
 main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
 No `chat`, no model key.
 
+## DevDigest Review on GitHub
+
+To verify the review job, open a pull request into `main` from a branch in this
+repository. Opening the PR or pushing another commit to it triggers the
+[DevDigest Review workflow](.github/workflows/devdigest-review.yml), including
+for documentation-only changes. In the GitHub Actions run, open the `review`
+job to see the trusted checkout, bundled runner verification, and review output.
+
 ## Running locally
 
 ```sh

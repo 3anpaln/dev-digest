@@ -9,7 +9,7 @@ import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { buildCiFiles, validateWorkflow } from './bundle.js';
-import { zipFiles, zipTextEntries } from './zip.js';
+import { zipFiles } from './zip.js';
 
 const ExportInput = z.object({
   repo_id: z.string().uuid(),
@@ -59,8 +59,8 @@ async function refreshWorkspace(app: FastifyInstance, workspaceId: string, agent
         const jobs = await github.listCiJobs(ref, run.id);
         const job = jobs.find((entry) => entry.name === 'review' && entry.conclusion != null);
         if (!job) continue;
-        const logs = zipTextEntries(await github.getCiJobLogs(ref, job.id));
-        const encoded = logs.flatMap((text) => [...text.matchAll(/DEVDIGEST_CI_RESULT=([A-Za-z0-9+/=]+)/g)].map((m) => m[1]!)).at(-1);
+        const log = await github.getCiJobLogs(ref, job.id);
+        const encoded = [...log.matchAll(/DEVDIGEST_CI_RESULT=([A-Za-z0-9+/=]+)/g)].at(-1)?.[1];
         if (!encoded || encoded.length > 128_000) continue;
         let parsed: unknown;
         try { parsed = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')); } catch { continue; }

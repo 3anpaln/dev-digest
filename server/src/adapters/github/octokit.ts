@@ -68,14 +68,14 @@ export class OctokitGitHubClient implements GitHubClient {
       url: job.html_url, startedAt: job.started_at, completedAt: job.completed_at }));
   }
 
-  async getCiJobLogs(repo: RepoRef, jobId: number): Promise<Buffer> {
+  async getCiJobLogs(repo: RepoRef, jobId: number): Promise<string> {
     const url = `https://api.github.com/repos/${repo.owner}/${repo.name}/actions/jobs/${jobId}/logs`;
     const redirect = await fetch(url, { headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, redirect: 'manual' });
     const location = redirect.headers.get('location');
     if (!location) throw new Error(`GitHub did not return job logs (${redirect.status})`);
     const response = await fetch(location);
     if (!response.ok) throw new Error(`Could not download GitHub job logs (${response.status})`);
-    return Buffer.from(await response.arrayBuffer());
+    return response.text();
   }
 
   async listPullRequests(repo: RepoRef): Promise<PrMeta[]> {
