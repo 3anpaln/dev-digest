@@ -102,7 +102,7 @@ export async function buildCiFiles(config: ExportConfig, runnerRoot = resolveRun
 
 /** Guard workflow edits against removing the trusted execution path. */
 export function validateWorkflow(value: string, base: string, triggers: string[], options: {
-  legacyProvider?: AgentManifest['provider'];
+  legacyProvider?: Exclude<AgentManifest['provider'], 'openrouter'>;
   generatedWorkflow?: string;
 } = {}): string | null {
   let doc: Record<string, any>;

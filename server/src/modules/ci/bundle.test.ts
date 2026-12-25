@@ -54,6 +54,16 @@ describe('CI export bundle', () => {
     expect(validateWorkflow(workflow.replace('run: node .devdigest/runner/index.js', 'uses: vendor/action@v1'), 'main', ['opened', 'synchronize'])).not.toBeNull();
   });
 
+  it('requires the complete job condition for current exports', async () => {
+    const files = await buildCiFiles(config(), runnerRoot);
+    const workflow = files.find((file) => file.path === '.github/workflows/devdigest-review.yml')!.contents;
+    for (const value of ['', '    if: null\n', '    if: false\n', "    if: ''\n"]) {
+      expect(validateWorkflow(workflow.replace(/^    if: .*\n/m, value), 'main', config().triggers)).toMatch(/scoped/);
+    }
+    const missingExclusion = workflow.replace(" && github.event.pull_request.head.ref != 'devdigest/ci'", '');
+    expect(validateWorkflow(missingExclusion, 'main', config().triggers)).toMatch(/scoped/);
+  });
+
   it('writes readable ZIP entries with repository-relative names', () => {
     const archive = zipFiles([{ path: '.devdigest/memory.jsonl', contents: '' }, { path: 'sample.txt', contents: 'hello' }]);
     expect(zipTextEntries(archive)).toEqual(['hello']);

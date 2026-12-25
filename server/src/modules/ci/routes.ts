@@ -22,6 +22,7 @@ const ExportInput = z.object({
   bundle_revision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 const workflowPath = '.github/workflows/devdigest-review.yml';
+const commitSha = /^[0-9a-f]{40}$/;
 const RunsQuery = z.object({ page: z.coerce.number().int().min(1).default(1), agent_id: z.string().uuid().optional() });
 
 function repoRef(fullName: string) {
@@ -37,43 +38,82 @@ async function refreshWorkspace(app: FastifyInstance, workspaceId: string, agent
       ? and(eq(ciInstallations.workspaceId, workspaceId), eq(ciInstallations.agentId, agentId))
       : eq(ciInstallations.workspaceId, workspaceId));
   const github = await app.container.github();
-  if (!github.listCiWorkflowRuns || !github.listCiJobs || !github.getCiJobLogs) throw new Error('GitHub Actions log import is unavailable');
+  const getDocument = github.getDocument?.bind(github);
+  if (!github.getCiBranchSha || !getDocument || !github.listCiWorkflowRuns || !github.listCiJobs || !github.getCiJobLogs) {
+    throw new Error('GitHub Actions log import is unavailable');
+  }
   let imported = 0;
   const errors: string[] = [];
   for (const { installation, agent } of installations) {
     const ref = repoRef(installation.repo);
     try {
-      const workflow = await github.getDocument?.(ref, installation.baseBranch, workflowPath, 150_000);
+      const expectedWorkflow = installation.workflowYaml;
+      if (!expectedWorkflow) {
+        errors.push(`${installation.repo}: No saved workflow to verify. Regenerate and install the workflow from Studio.`);
+        continue;
+      }
       const slug = agent.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'review-agent';
-      const manifestText = await github.getDocument?.(ref, installation.baseBranch, `.devdigest/agents/${slug}.yaml`, 100_000);
-      if (!workflow || !manifestText) continue;
-      const manifest = AgentManifest.safeParse(parseYaml(manifestText));
-      if (!manifest.success || manifest.data.agent_id !== agent.id || manifest.data.name !== agent.name) continue;
+      const manifestPath = `.devdigest/agents/${slug}.yaml`;
+      const readAtCommit = async (sha: string, path: string, maxBytes: number): Promise<string | null> => {
+        if (!commitSha.test(sha)) return null;
+        try { return await getDocument(ref, sha, path, maxBytes); }
+        catch (error) {
+          if ((error as { status?: number })?.status === 404) return null;
+          throw error;
+        }
+      };
+      const readManifest = async (sha: string) => {
+        const text = await readAtCommit(sha, manifestPath, 100_000);
+        const result = AgentManifest.safeParse(text === null ? null : parseYaml(text));
+        if (result.success && result.data.agent_id === agent.id && result.data.name === agent.name) return result.data;
+        return null;
+      };
+      const baseSha = await github.getCiBranchSha(ref, installation.baseBranch);
+      if (await readAtCommit(baseSha, workflowPath, 150_000) !== expectedWorkflow) {
+        errors.push(`${installation.repo}: The base branch workflow differs from the saved installation. Regenerate and install the workflow from Studio.`);
+        continue;
+      }
+      const installedManifest = await readManifest(baseSha);
+      if (!installedManifest) continue;
+      const { provider } = agent;
+      if (installedManifest.provider !== provider) {
+        errors.push(`${installation.repo}: The installed manifest uses a different provider. Regenerate and install the workflow from Studio.`);
+        continue;
+      }
       const requiredTriggers = ['opened', 'synchronize'];
-      const currentExport = manifest.data.provider === 'openrouter' &&
-        validateWorkflow(workflow, installation.baseBranch, requiredTriggers) === null;
-      const legacyExport = !currentExport && validateWorkflow(workflow, installation.baseBranch, requiredTriggers,
-        { legacyProvider: manifest.data.provider }) === null;
-      if (!currentExport && !legacyExport) continue;
+      // The saved agent provider selects the policy. A failed current validation must never fall back to legacy.
+      const currentExport = provider === 'openrouter';
+      const workflowIssue = validateWorkflow(expectedWorkflow, installation.baseBranch, requiredTriggers,
+        currentExport ? {} : { legacyProvider: provider });
+      if (workflowIssue) {
+        if (currentExport) errors.push(`${installation.repo}: ${workflowIssue} Regenerate and install the workflow from Studio.`);
+        continue;
+      }
       const expectedEvent = currentExport ? 'pull_request' : 'pull_request_target';
       if (installation.status !== 'installed') await app.container.db.update(ciInstallations)
-        .set({ status: 'installed' }).where(eq(ciInstallations.id, installation.id));
+        .set({ status: 'installed' }).where(and(
+          eq(ciInstallations.id, installation.id),
+          eq(ciInstallations.status, installation.status),
+          eq(ciInstallations.baseBranch, installation.baseBranch),
+          eq(ciInstallations.workflowYaml, expectedWorkflow),
+        ));
 
       const runs = await github.listCiWorkflowRuns(ref);
       for (const run of runs) {
         if (run.workflowPath !== workflowPath || run.event !== expectedEvent ||
-          run.status !== 'completed' || !run.sameRepo || !run.baseBranches.includes(installation.baseBranch) ||
-          !run.prNumbers.length || !run.attempt) continue;
-        // A pull_request run can use PR-side workflow YAML. Verify it before reading its log.
-        if (currentExport) {
-          if (!run.headSha) continue;
-          const runWorkflow = await github.getDocument?.(ref, run.headSha, workflowPath, 150_000).catch((error: unknown) => {
-            if ((error as { status?: number })?.status === 404) return null;
-            throw error;
-          });
-          if (runWorkflow !== workflow) continue;
-        }
-        const jobs = await github.listCiJobs(ref, run.id);
+          run.status !== 'completed' || !run.sameRepo || !run.attempt) continue;
+        const candidates = run.pulls.filter((pull) =>
+          pull.baseBranch === installation.baseBranch && pull.headSha === run.headSha && commitSha.test(pull.headSha));
+        const [pull] = candidates;
+        if (!pull || candidates.length !== 1) continue;
+        // For pull_request, require the same pinned workflow on both inputs to the merge.
+        const runBaseWorkflow: string | null = pull.baseSha === baseSha
+          ? expectedWorkflow : await readAtCommit(pull.baseSha, workflowPath, 150_000);
+        if (runBaseWorkflow !== expectedWorkflow) continue;
+        if (currentExport && await readAtCommit(pull.headSha, workflowPath, 150_000) !== expectedWorkflow) continue;
+        const manifest = pull.baseSha === baseSha ? installedManifest : await readManifest(pull.baseSha);
+        if (!manifest || manifest.provider !== provider) continue;
+        const jobs = await github.listCiJobs(ref, run.id, run.attempt);
         const job = jobs.find((entry) => entry.name === 'review' && entry.conclusion != null);
         if (!job) continue;
         const log = await github.getCiJobLogs(ref, job.id);
@@ -82,8 +122,8 @@ async function refreshWorkspace(app: FastifyInstance, workspaceId: string, agent
         let parsed: unknown;
         try { parsed = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')); } catch { continue; }
         const artifact = CiResultArtifact.safeParse(parsed);
-        if (!artifact.success || artifact.data.agent_id !== agent.id || !run.prNumbers.includes(artifact.data.pr_number ?? -1) || artifact.data.agent !== agent.name) continue;
-        const prNumber = artifact.data.pr_number!;
+        if (!artifact.success || artifact.data.agent_id !== agent.id || artifact.data.pr_number !== pull.number || artifact.data.agent !== agent.name) continue;
+        const prNumber = pull.number;
         const [repoRow] = await app.container.db.select().from(repos)
           .where(and(eq(repos.workspaceId, workspaceId), eq(repos.fullName, installation.repo))).limit(1);
         if (!repoRow) continue;
@@ -95,7 +135,7 @@ async function refreshWorkspace(app: FastifyInstance, workspaceId: string, agent
           if (existing) return false;
           const isFailureVerdict = artifact.data.verdict === 'REQUEST_CHANGES';
           const [savedRun] = await tx.insert(agentRuns).values({
-            workspaceId, agentId: agent.id, prId: pr?.id ?? null, provider: manifest.data.provider, model: manifest.data.model,
+            workspaceId, agentId: agent.id, prId: pr?.id ?? null, provider: manifest.provider, model: manifest.model,
             ranAt: job.completedAt ? new Date(job.completedAt) : new Date(run.createdAt),
             durationMs: artifact.data.duration_ms ?? null, status: 'done', source: 'ci',
             findingsCount: artifact.data.findings_count, blockers: isFailureVerdict ? artifact.data.critical ?? 0 : 0,

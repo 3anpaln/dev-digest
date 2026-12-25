@@ -46,6 +46,11 @@ export class OctokitGitHubClient implements GitHubClient {
 
   private token: string;
 
+  async getCiBranchSha(repo: RepoRef, branch: string): Promise<string> {
+    const { data } = await this.octokit.rest.git.getRef({ owner: repo.owner, repo: repo.name, ref: `heads/${branch}` });
+    return data.object.sha;
+  }
+
   async listCiWorkflowRuns(repo: RepoRef) {
     const { data } = await this.octokit.rest.actions.listWorkflowRunsForRepo({
       owner: repo.owner, repo: repo.name, per_page: 100,
@@ -53,16 +58,17 @@ export class OctokitGitHubClient implements GitHubClient {
     return data.workflow_runs.filter((run) => run.path === '.github/workflows/devdigest-review.yml').map((run) => ({
       id: run.id, attempt: run.run_attempt, event: run.event, status: run.status,
       conclusion: run.conclusion, url: run.html_url, createdAt: run.created_at,
-      prNumbers: (run.pull_requests ?? []).map((pr) => pr.number),
+      pulls: (run.pull_requests ?? []).map((pr) => ({
+        number: pr.number, baseBranch: pr.base.ref, baseSha: pr.base.sha, headSha: pr.head.sha,
+      })),
       sameRepo: run.head_repository?.full_name === `${repo.owner}/${repo.name}`,
-      baseBranches: (run.pull_requests ?? []).map((pr) => pr.base.ref),
       workflowPath: run.path, headSha: run.head_sha,
     }));
   }
 
-  async listCiJobs(repo: RepoRef, runId: number) {
-    const { data } = await this.octokit.rest.actions.listJobsForWorkflowRun({
-      owner: repo.owner, repo: repo.name, run_id: runId, per_page: 100,
+  async listCiJobs(repo: RepoRef, runId: number, attempt: number) {
+    const { data } = await this.octokit.rest.actions.listJobsForWorkflowRunAttempt({
+      owner: repo.owner, repo: repo.name, run_id: runId, attempt_number: attempt, per_page: 100,
     });
     return data.jobs.map((job) => ({ id: job.id, name: job.name, conclusion: job.conclusion,
       url: job.html_url, startedAt: job.started_at, completedAt: job.completed_at }));
