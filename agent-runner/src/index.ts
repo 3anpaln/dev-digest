@@ -2,8 +2,7 @@
  * @devdigest/agent-runner — CI runner CLI (T8).
  *
  * Invoked by the generated GitHub Actions workflow as
- * `node .devdigest/runner/index.js` (`server/src/modules/ci/constants.ts` /
- * `workflow.ts`) — bundled by `ncc` into a single self-contained
+ * `node .devdigest/runner/index.js` (`server/src/modules/ci/bundle.ts`) — bundled by `ncc` into a single self-contained
  * `dist/index.js` (T7) with no runtime dependency on `node_modules/@devdigest/*`.
  *
  * Reads CI-injected env vars directly (OPENROUTER_API_KEY, GITHUB_TOKEN,
@@ -18,11 +17,9 @@
  * real world and maps the result onto `process.exitCode`.
  */
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
-import { OpenAIProvider } from '../../server/src/adapters/llm/openai.js';
-import { AnthropicProvider } from '../../server/src/adapters/llm/anthropic.js';
-import { loadManifest } from './manifest.js';
 import { runCi, type PostAs } from './run.js';
 
 function resolvePostAs(value: string | undefined): PostAs {
@@ -39,12 +36,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // key still constructs the provider; the first `completeStructured` call
   // will fail (and be caught by `runCi`'s hard-fail path) rather than the
   // runner crashing before it can report a clear error.
-  const provider = loadManifest(devdigestDir).provider;
-  const llm = provider === 'openai'
-    ? new OpenAIProvider(env.OPENAI_API_KEY ?? '')
-    : provider === 'anthropic'
-      ? new AnthropicProvider(env.ANTHROPIC_API_KEY ?? '')
-      : new OpenRouterProvider(env.OPENROUTER_API_KEY ?? '');
+  const llm = new OpenRouterProvider(env.OPENROUTER_API_KEY ?? '');
 
   const result = await runCi({
     devdigestDir,
@@ -74,7 +66,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
 const isDirectRun =
   typeof process !== 'undefined' &&
   process.argv[1] != null &&
-  import.meta.url === `file://${process.argv[1]}`;
+  import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isDirectRun) {
   main().then(

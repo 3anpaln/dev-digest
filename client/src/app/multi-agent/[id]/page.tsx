@@ -13,7 +13,7 @@ import { useGroupedReview } from "@/lib/hooks/grouped-review";
 import { useFindingAction } from "@/lib/hooks/reviews";
 import { FindingCard } from "@/app/repos/[repoId]/pulls/[number]/_components/FindingCard/FindingCard";
 import RunTraceDrawer from "@/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer";
-import { REVIEW_CURRENT_REVISION_ID } from "@/app/repos/[repoId]/pulls/[number]/_components/RunReviewDropdown/constants";
+import { REVIEW_CURRENT_REVISION_ID } from "@/components/reviews/review-current-revision";
 import styles from "../review.module.css";
 
 const statusStyle = {

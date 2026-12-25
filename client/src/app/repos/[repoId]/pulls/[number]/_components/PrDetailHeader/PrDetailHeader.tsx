@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
-import { RunReviewDropdown } from "../RunReviewDropdown";
+import { AgentPicker } from "@/components/reviews/AgentPicker";
+import { REVIEW_CURRENT_REVISION_ID } from "@/components/reviews/review-current-revision";
+import picker from "./picker.module.css";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
 
@@ -28,13 +32,8 @@ export function PrDetailHeader({
   onRunStart,
   onRunsStarted,
 }: PrDetailHeaderProps) {
-  const handleRunStart = useCallback(() => {
-    onRunStart();
-  }, [onRunStart]);
-
-  const handleRunsStarted = useCallback(() => {
-    onRunsStarted();
-  }, [onRunsStarted]);
+  const router = useRouter();
+  const t = useTranslations("prReview");
 
   const statusColor =
     pr.status === "merged"
@@ -90,12 +89,20 @@ export function PrDetailHeader({
             View on GitHub
           </Button>
           {prId && (
-            <RunReviewDropdown
-              prId={prId}
-              warnMerged={pr.status === "merged" || pr.status === "closed"}
-              onRunStart={handleRunStart}
-              onRunsStarted={handleRunsStarted}
-            />
+            <details className={picker.dropdown}>
+              <summary id={REVIEW_CURRENT_REVISION_ID} data-kind="primary" data-size="md" className={picker.trigger}>
+                <Icon.Sparkles size={14} aria-hidden />
+                {t("runReview.runReview")}
+                <Icon.ChevronDown size={13} aria-hidden />
+              </summary>
+              <div className={picker.panel}>
+                <AgentPicker key={prId} prId={prId} compact onStart={onRunStart}
+                  onStarted={({ multi_agent_run_id }) => {
+                    onRunsStarted();
+                    if (multi_agent_run_id) router.push("/multi-agent/" + multi_agent_run_id);
+                  }} />
+              </div>
+            </details>
           )}
         </div>
       </div>

@@ -23,7 +23,6 @@ export const NAV: NavGroup[] = [
     section: "WORKSPACE",
     items: [
       { key: "pulls", label: "Pull Requests", icon: "GitPullRequest", href: "/repos/:repoId/pulls", gKey: "p" },
-      { key: "multi-agent", label: "Multi-Agent Review", icon: "Cpu", href: "/multi-agent" },
       { key: "onboarding-tour", label: "Onboarding Tour", icon: "Layers", href: "/repos/:repoId/onboarding" },
       { key: "context", label: "Project Context", icon: "FileText", href: "/repos/:repoId/context" },
     ],
@@ -35,6 +34,12 @@ export const NAV: NavGroup[] = [
       { key: "agents", label: "Agents", icon: "Cpu", href: "/agents", gKey: "a" },
       { key: "conventions", label: "Conventions", icon: "ListChecks", href: "/repos/:repoId/conventions" },
       { key: "eval", label: "Eval Dashboard", icon: "Gauge", href: "/eval" },
+    ],
+  },
+  {
+    section: "GLOBAL",
+    items: [
+      { key: "multi-agent", label: "Multi-Agent Review", icon: "Cpu", href: "/multi-agent" },
       { key: "ci-runs", label: "CI Runs", icon: "Activity", href: "/ci-runs" },
     ],
   },

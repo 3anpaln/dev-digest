@@ -7,7 +7,7 @@ import { RunnerError } from './errors.js';
 /**
  * Loads and VALIDATES the checked-in `.devdigest/agents/<slug>.yaml` manifest
  * (AC-20). The manifest is written by the studio's export flow
- * (`server/src/modules/ci/manifest.ts`) and is otherwise untrusted on-disk
+ * (`server/src/modules/ci/bundle.ts`) and is otherwise untrusted on-disk
  * content by the time it reaches CI — it is schema-validated with the same
  * `AgentManifest` Zod contract before any of its fields (system prompt, model,
  * ci_fail_on) are used to build a review. Fail clearly (a descriptive

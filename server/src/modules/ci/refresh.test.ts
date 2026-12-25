@@ -6,7 +6,7 @@ import { OctokitGitHubClient } from '../../adapters/github/octokit.js';
 import type { Container } from '../../platform/container.js';
 import ciRoutes from './routes.js';
 
-it('imports a review result from the plain-text GitHub job log', async () => {
+it.each([true, false])('imports a pull_request job result only when the workflow matches (%s)', async (matches) => {
   const agent = { id: '8e03cd55-4a16-4a7b-a31e-d41bc830e175', name: 'Review Agent', provider: 'openrouter' };
   const repo = 'acme/repo';
   const workflowPath = '.github/workflows/devdigest-review.yml';
@@ -14,12 +14,13 @@ it('imports a review result from the plain-text GitHub job log', async () => {
   const installation = { id: 'installation', repo, baseBranch: 'main', status: 'installed' };
   const jobUrl = 'https://github.com/acme/repo/actions/runs/1/job/2';
   const github = new OctokitGitHubClient('test-token');
-  vi.spyOn(github, 'getDocument').mockImplementation(async (_repo, _ref, path) =>
-    path === workflowPath ? workflow : `agent_id: ${agent.id}\nname: ${agent.name}\n`);
+  const headSha = 'a'.repeat(40);
+  vi.spyOn(github, 'getDocument').mockImplementation(async (_repo, ref, path) =>
+    path === workflowPath ? (ref === headSha && !matches ? 'name: Changed workflow' : workflow) : `agent_id: ${agent.id}\nname: ${agent.name}\nmodel: openai/gpt-4.1\nsystem_prompt: Review code\n`);
   vi.spyOn(github, 'listCiWorkflowRuns').mockResolvedValue([{
-    id: 1, attempt: 1, event: 'pull_request_target', status: 'completed', conclusion: 'success',
+    id: 1, attempt: 1, event: 'pull_request', status: 'completed', conclusion: 'success',
     url: 'https://github.com/acme/repo/actions/runs/1', createdAt: '2026-12-20T09:00:00Z',
-    prNumbers: [42], sameRepo: true, baseBranches: ['main'], workflowPath,
+    prNumbers: [42], sameRepo: true, baseBranches: ['main'], workflowPath, headSha,
   }]);
   vi.spyOn(github, 'listCiJobs').mockResolvedValue([{
     id: 2, name: 'review', conclusion: 'success', url: jobUrl,
@@ -63,7 +64,12 @@ it('imports a review result from the plain-text GitHub job log', async () => {
     await app.register(ciRoutes);
     const response = await app.inject({ method: 'POST', url: '/ci/refresh' });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ imported: 1, errors: [] });
+    expect(response.json()).toEqual({ imported: matches ? 1 : 0, errors: [] });
+    if (!matches) {
+      expect(saveCiRun).not.toHaveBeenCalled();
+      expect(fetchLog).not.toHaveBeenCalled();
+      return;
+    }
     expect(saveCiRun).toHaveBeenCalledWith(expect.objectContaining({
       prNumber: 42, jobUrl, runKey: `${repo}/1/1/2`, status: 'succeeded',
     }));

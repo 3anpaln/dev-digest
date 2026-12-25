@@ -4,14 +4,15 @@ import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../../../../../../messages/en/prReview.json";
-import { RunReviewDropdown } from "./RunReviewDropdown";
+import { PrDetailHeader } from "./PrDetailHeader";
+import type { PrDetail } from "@/lib/types";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe("Run Review picker", () => {
+describe("PR detail review picker", () => {
   it("edits the defaults, shows partial estimates, and submits the current selection", async () => {
     const estimate = { provider: "openai", model: "test", duration_ms: 2000, cost_usd: 0 };
     const fetch = vi.fn(async (_url: string, options?: RequestInit) => Response.json(options?.method === "POST"
@@ -24,9 +25,16 @@ describe("Run Review picker", () => {
       ]));
     vi.stubGlobal("fetch", fetch);
     const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onRunStart = vi.fn();
+    const onRunsStarted = vi.fn();
+    const pr = {
+      number: 42, title: "Test pull request", author: "Reviewer", branch: "feature",
+      base: "main", additions: 2, deletions: 1, status: "open", files_count: 1,
+    } as PrDetail;
     render(<QueryClientProvider client={query}>
       <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        <RunReviewDropdown prId="pr1" />
+        <PrDetailHeader pr={pr} prId="pr1" tab="overview" findingsCount={0}
+          onSetTab={vi.fn()} onRunStart={onRunStart} onRunsStarted={onRunsStarted} />
       </NextIntlClientProvider>
     </QueryClientProvider>);
     fireEvent.click(screen.getByText("Run Review"));
@@ -44,6 +52,8 @@ describe("Run Review picker", () => {
     expect(screen.getByText("Parallel duration: 2 s")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Run multi-agent review (2)" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/multi-agent/group-1"));
+    expect(onRunStart).toHaveBeenCalledOnce();
+    expect(onRunsStarted).toHaveBeenCalledOnce();
     const post = fetch.mock.calls.find(([, options]) => options?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ agentIds: ["general", "other"] });
   });

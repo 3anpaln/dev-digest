@@ -200,7 +200,7 @@ export interface GitHubClient {
   listCiWorkflowRuns?(repo: RepoRef): Promise<Array<{
     id: number; attempt: number | undefined; event: string; status: string | null; conclusion: string | null;
     url: string; createdAt: string; prNumbers: number[]; sameRepo: boolean;
-    baseBranches: string[]; workflowPath: string;
+    baseBranches: string[]; workflowPath: string; headSha: string;
   }>>;
   listCiJobs?(repo: RepoRef, runId: number): Promise<Array<{
     id: number; name: string; conclusion: string | null; url: string | null;

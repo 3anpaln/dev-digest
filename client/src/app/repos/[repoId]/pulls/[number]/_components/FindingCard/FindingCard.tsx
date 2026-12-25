@@ -23,7 +23,7 @@ import { lineLabel } from "./helpers";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
 import { s } from "./styles";
 import { FindingEvalCaseDialog } from "@/components/evals/FindingEvalCaseDialog";
-import { REVIEW_CURRENT_REVISION_ID } from "../RunReviewDropdown/constants";
+import { REVIEW_CURRENT_REVISION_ID } from "@/components/reviews/review-current-revision";
 
 export function FindingCard({
   f,

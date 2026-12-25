@@ -1,5 +1,19 @@
 # Workflow retrospectives
 
+## Multi-Agent Review and Export to CI
+
+Both features started after the runner reached main. Commit [9cf0c41](https://github.com/3anpaln/dev-digest/commit/9cf0c41) added the standalone runner. [PR #34](https://github.com/3anpaln/dev-digest/pull/34) brought it into main before [Multi-Agent Review #35](https://github.com/3anpaln/dev-digest/pull/35) and [Export to CI #36](https://github.com/3anpaln/dev-digest/pull/36). PR #34 also included Lab 07 work.
+
+| Execution mode | Elapsed for both features | Basis |
+| --- | ---: | --- |
+| Sequential projection | 2 h 13 m 49 s | Sum of the two recorded windows (15 m 57 s and 1 h 57 m 52 s), assuming identical work and no gap. |
+| Parallel projection | 1 h 57 m 52 s | Longer of the two windows, assuming both start together and their durations stay constant. |
+| Actual parallel execution | Unknown | The retros use different observation windows and the CI record has incomplete coverage. The ledger has no shared start-to-verification measurement. |
+
+The projections imply a difference of about 16 minutes under those assumptions. For a measured comparison, record a paired sequential and parallel run from the same runner baseline with the same acceptance checks. Capture one wall-clock window for each pair from the first implementation start through integrated verification.
+
+## Individual runs
+
 | Run date | Workflow | Run key | Mode | Coverage | Input tokens | Cached input | Output tokens | Total tokens | Tool calls | Elapsed ms | Peak subagents | Next action |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | 2026-12-06 | SPEC-01 Project Context implementation | c70aa4128afa5cff | deep | Observed subtotal, 9 agents with usage, one subagent turn missing usage | 96388572 | 93232896 | 232560 | 96621132 | 507 | 47392010 | 4 | Give review agents a focused handoff. Compare first-response input tokens and preserve acceptance and review coverage. |

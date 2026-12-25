@@ -56,7 +56,7 @@ export class OctokitGitHubClient implements GitHubClient {
       prNumbers: (run.pull_requests ?? []).map((pr) => pr.number),
       sameRepo: run.head_repository?.full_name === `${repo.owner}/${repo.name}`,
       baseBranches: (run.pull_requests ?? []).map((pr) => pr.base.ref),
-      workflowPath: run.path,
+      workflowPath: run.path, headSha: run.head_sha,
     }));
   }
 

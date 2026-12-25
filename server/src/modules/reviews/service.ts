@@ -10,8 +10,7 @@ import { loggedCost } from '../pulls/latest-run.js';
 import { findingRowToDto, reviewToDto } from './helpers.js';
 import type { GroupedReview, GroupedReviewChild, GroupedReviewHistory, ReviewAgentEstimate } from '@devdigest/shared';
 import { groupFindings, HISTORY_LIMIT, HISTORY_WINDOW_MS, medianEstimate } from './grouped-review-policy.js';
-import { wrapUntrusted } from '@devdigest/reviewer-core';
-import { isStudioSkill } from '../skills/repository.js';
+import { reviewSkillBody } from '../skills/review-body.js';
 import { getRunFindings, type RunFindingQuery } from './run-findings.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
@@ -160,9 +159,7 @@ export class ReviewService {
           agent,
           runId,
           skills,
-          skillBodies: effective.map(({ skill }) => isStudioSkill(skill)
-            ? skill.body
-            : wrapUntrusted('legacy-skill', skill.body)),
+          skillBodies: effective.map(({ skill }) => reviewSkillBody(skill)),
           skillConfigurationFailed: linked === undefined,
           attachments,
         });
