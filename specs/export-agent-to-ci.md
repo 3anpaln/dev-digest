@@ -14,6 +14,7 @@ A repository maintainer who configures a DevDigest review agent needs to run tha
 - Worktree B owns the CI engine and routes and the two Studio surfaces, Agent CI with its N12 wizard and CI Runs (N13). Multi-run and the PR feed are outside this worktree.
 - GitHub Actions is the primary destination. CircleCI, Jenkins, and Generic CLI are omitted until real generators exist.
 - The first release supports one active agent per repository and same-repository PRs targeting the default branch. Forks, scheduled or push-based result import, and memory implementation are deferred.
+- CI export requires the Studio agent to use OpenRouter, preserving its saved model and review configuration. The generated workflow requires the OPENROUTER_API_KEY Actions secret.
 - Reuse the existing runner, agent settings, and GitHub adapter where they meet these requirements. Use one export builder for Preview, ZIP, and PR installation, and one verified import flow.
 
 ## User stories
@@ -50,7 +51,7 @@ A repository maintainer who configures a DevDigest review agent needs to run tha
 | AC-CI-22 | While there are no verified runs for the workspace, CI Runs shall display its empty state. | US-03, N13. Load a workspace without verified records. |
 | AC-CI-23 | If installation fails, then Studio shall identify the failed operation and whether a PR was created. | US-01, install boundary. Simulate a rejected commit and a failed PR request after commit creation. |
 | AC-CI-24 | While a PR originates in the same repository and targets the default branch, the workflow shall load runner code and configuration from the verified PR base commit and retrieve the PR diff through the GitHub API. | US-01, Q-02. Change the runner and configuration in the PR head and verify that the executing files come from the base SHA. Compare the reviewed diff with the API response. |
-| AC-CI-25 | If a PR originates in a fork or targets another branch, then the workflow shall skip review execution. | US-01, Q-02. Exercise each unsupported origin or target and confirm the runner is skipped. |
+| AC-CI-25 | If a PR originates in a fork, targets another branch, or comes from the installation branch, then the workflow shall skip review execution. | US-01, Q-02. Exercise each unsupported origin or target and confirm the runner is skipped. |
 | AC-CI-26 | The CI engine shall allow one active agent per repository, with Installed status established by verifying the export on the default branch. | US-02, Q-03. Attempt competing installations for different agents and verify that only the export verified on the default branch can be active. |
 | AC-CI-27 | While an export awaits default-branch verification, the Agent CI tab shall show **ZIP Downloaded** as unverified for a download and **PR open** for an open installation PR. | US-02, Q-03. Inspect both delivery paths before and after verification. |
 | AC-CI-28 | If edited YAML fails validation of trusted checkout, runner execution, result collection, or check identity, then the export flow shall block acceptance and identify the failing requirement. | US-01, Q-04. Break each control independently and attempt both export paths. |

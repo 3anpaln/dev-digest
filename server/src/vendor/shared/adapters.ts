@@ -197,12 +197,13 @@ export interface GitHubClient {
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   getDocument?(repo: RepoRef, ref: string, path: string, maxBytes: number): Promise<string | null>;
+  getCiBranchSha?(repo: RepoRef, branch: string): Promise<string>;
   listCiWorkflowRuns?(repo: RepoRef): Promise<Array<{
     id: number; attempt: number | undefined; event: string; status: string | null; conclusion: string | null;
-    url: string; createdAt: string; prNumbers: number[]; sameRepo: boolean;
-    baseBranches: string[]; workflowPath: string;
+    url: string; createdAt: string; sameRepo: boolean; workflowPath: string; headSha: string;
+    pulls: Array<{ number: number; baseBranch: string; baseSha: string; headSha: string }>;
   }>>;
-  listCiJobs?(repo: RepoRef, runId: number): Promise<Array<{
+  listCiJobs?(repo: RepoRef, runId: number, attempt: number): Promise<Array<{
     id: number; name: string; conclusion: string | null; url: string | null;
     startedAt: string | null; completedAt: string | null;
   }>>;

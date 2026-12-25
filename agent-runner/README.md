@@ -89,7 +89,7 @@ there is no `SecretsProvider` / DI graph to inject from (see `CLAUDE.md`).
 
 | Variable | Required | Purpose |
 |----------|----------|---------|
-| `OPENROUTER_API_KEY` | yes | LLM credential → `OpenRouterProvider` |
+| `OPENROUTER_API_KEY` | yes | LLM credential for the OpenRouter model configured in Studio |
 | `GITHUB_TOKEN` | when `post_as` ≠ `none` | fetch the diff + post the review/comment |
 | `GITHUB_REPOSITORY` | yes | `owner/name` of the target repo |
 | `PR_NUMBER` | yes¹ | PR to review |
