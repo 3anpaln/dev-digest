@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { RunSkill, RunSummary, RunTrace } from '@devdigest/shared';
 import type { ReviewUsage } from '../model-usage.js';
-import { loggedCost } from '../../pulls/latest-run.js';
+import { loggedCost } from '../../_shared/run-cost.js';
+import { memberForRun, runWorkspaceScope } from '../../_shared/run-access.js';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -210,17 +211,6 @@ export async function recordSkillDispatch(db: Db, runId: string, at: string): Pr
   await db.update(t.runTraces)
     .set({ trace: sql`${t.runTraces.trace} || ${JSON.stringify({ first_dispatch_at: at })}::jsonb` })
     .where(eq(t.runTraces.runId, runId));
-}
-
-function runWorkspaceScope(workspaceId: string) {
-  return and(
-    eq(t.agentRuns.workspaceId, workspaceId),
-    or(isNull(t.agentRuns.prId), and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.repos.workspaceId, workspaceId))),
-  );
-}
-
-function memberForRun(userId: string) {
-  return and(eq(t.workspaceMembers.workspaceId, t.agentRuns.workspaceId), eq(t.workspaceMembers.userId, userId));
 }
 
 export async function canReadRunEvents(db: Db, workspaceId: string, userId: string, runId: string): Promise<boolean> {

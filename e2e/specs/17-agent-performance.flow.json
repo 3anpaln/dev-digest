@@ -1,0 +1,21 @@
+{
+  "name": "Global Agent Performance opens the stored reviewer metrics",
+  "steps": [
+    { "cmd": ["open", "{BASE}/agents"], "label": "Open the Studio" },
+    { "cmd": ["eval", "sessionStorage.setItem('spec09-previous-repo', JSON.stringify(localStorage.getItem('dd-repo'))); localStorage.setItem('dd-repo', 'unavailable-repo')"], "label": "Prepare a session with no active repository" },
+    { "cmd": ["reload"], "label": "Load the Studio with no active repository" },
+    { "cmd": ["wait", "--text", "No repo selected"], "label": "Verify the Global link is reachable without a repository" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Agent Performance", "--exact"], "label": "Open Agent Performance from Global navigation" },
+    { "cmd": ["wait", "--url", "/agent-performance"], "label": "Wait for the dashboard route" },
+    { "cmd": ["wait", "--fn", "Number([...document.querySelectorAll('dt')].find(el => el.textContent === 'Total runs')?.nextElementSibling?.textContent) > 0"], "label": "Verify the seeded run contributes to the total" },
+    { "cmd": ["reload"], "label": "Reload the workspace-wide route" },
+    { "cmd": ["wait", "--fn", "[...document.querySelectorAll('dt')].some(el => el.textContent === 'Most-active agent')"], "label": "Confirm the dashboard reloads" },
+    { "cmd": ["focus", "th button"], "label": "Focus the accept-rate sort control" },
+    { "cmd": ["press", "Enter"], "label": "Sort with the keyboard" },
+    { "cmd": ["wait", "--fn", "document.querySelector('th[aria-sort=descending] button') === document.activeElement"], "label": "Verify sorting and retained focus" },
+    { "cmd": ["find", "role", "link", "click", "--name", "View General Reviewer", "--exact"], "label": "Open the reviewer detail" },
+    { "cmd": ["wait", "--fn", "/^\\/agents\\/[a-f0-9-]+$/.test(location.pathname)"], "label": "Verify the existing agent detail route" },
+    { "cmd": ["wait", "--text", "Config"], "label": "Verify the agent editor loads" },
+    { "cmd": ["eval", "((previous) => previous === null ? localStorage.removeItem('dd-repo') : localStorage.setItem('dd-repo', previous))(JSON.parse(sessionStorage.getItem('spec09-previous-repo'))); sessionStorage.removeItem('spec09-previous-repo')"], "label": "Restore the browser fixture selection" }
+  ]
+}

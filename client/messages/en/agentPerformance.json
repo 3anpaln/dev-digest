@@ -1,32 +1,48 @@
 {
   "title": "Agent Performance",
-  "subtitle": "Accept-rate is the headline quality signal · cost shown as a breakdown",
+  "period": {
+    "label": "Date range",
+    "day": "1 day",
+    "month": "30 days",
+    "custom": "Custom",
+    "edit": "Edit dates",
+    "start": "Start date",
+    "end": "End date",
+    "zone": "Time zone: {zone}",
+    "selected": "{start} to {end} ({zone})",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "invalid": "Enter valid dates with the end date on or after the start date."
+  },
+  "loading": "Loading agent performance…",
   "loadError": "Could not load agent performance.",
+  "retry": "Retry",
   "summary": {
     "totalRuns": "Total runs",
-    "avgAcceptRate": "Avg accept-rate",
+    "avgAcceptRate": "Avg. accept rate",
     "totalCost": "Total cost",
-    "mostActive": "Most active"
+    "mostActive": "Most-active agent",
+    "coverage": "{priced} of {total} runs priced",
+    "runs": "{count, plural, one {# run} other {# runs}}"
   },
-  "costByAgent": "Cost by agent",
-  "costByModel": "Cost by model",
-  "noCost": "No cost recorded yet.",
-  "sort": {
-    "acceptRate": "accept-rate",
-    "runs": "runs",
-    "cost": "cost"
-  },
+  "decisions": "{count, plural, one {# decision} other {# decisions}}",
+  "smallSample": "Small sample",
+  "costBreakdown": "Cost breakdown",
+  "costByAgent": "By agent",
+  "costByModel": "By model",
+  "unknownAgent": "Unknown agent",
+  "unknownModel": "Unknown model",
+  "historicalAgent": "Historical agent",
+  "noCost": "No cost recorded for this period.",
   "table": {
     "agent": "Agent",
-    "accept": "Accept",
+    "accept": "Accept rate",
     "runs": "Runs",
-    "findings": "Findings",
-    "cost": "Cost",
-    "trend": "Trend"
+    "cost": "Avg. cost",
+    "duration": "Avg. duration",
+    "lastRun": "Last run",
+    "view": "View",
+    "viewAgent": "View {agent}"
   },
-  "empty": {
-    "title": "No agent runs yet",
-    "body": "Run a review (manually) to populate per-agent performance."
-  },
-  "perAgent": "Per-agent"
+  "empty": "No agent runs in this period."
 }

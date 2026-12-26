@@ -1,0 +1,251 @@
+.page {
+  display: grid;
+  gap: 24px;
+  width: 100%;
+  max-width: 1230px;
+  margin-inline: auto;
+  padding: 32px clamp(16px, 4vw, 48px) 48px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.header h1 {
+  font-size: clamp(24px, 4vw, 32px);
+  letter-spacing: -.035em;
+  margin: 0;
+}
+
+.period {
+  position: relative;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+
+.periodActions, .dateFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rangeSelect, .dateFields input {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.rangeSelect {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 10px;
+}
+
+.rangeSelect select {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 8px;
+  font: inherit;
+}
+
+.rangeSelect option {
+  background: var(--bg-elevated);
+}
+
+.dateForm {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  padding: 12px;
+}
+
+.dateFields label {
+  display: grid;
+  gap: 4px;
+}
+
+.dateFields input {
+  font: inherit;
+  padding: 6px;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+
+.metric, .costPanel, .state, .tablePanel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.metric {
+  min-height: 130px;
+  padding: 18px;
+}
+
+.metric dt, .sectionTitle, .table thead {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .065em;
+  text-transform: uppercase;
+}
+
+.metric dd, .costList dd {
+  margin: 0;
+}
+
+.metric .metricValue, .metric .compactMetric {
+  margin-block: 10px 4px;
+  font-size: clamp(24px, 3vw, 36px);
+  font-weight: 700;
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
+}
+
+.metric .compactMetric {
+  font-size: 18px;
+  letter-spacing: normal;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.tablePanel {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 740px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.table thead {
+  background: var(--bg-surface, var(--bg-elevated));
+}
+
+.table :is(th, td) {
+  padding: 12px 15px;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.table td, .metricValue {
+  font-variant-numeric: tabular-nums;
+}
+
+.agentName, .acceptRate, .sortButton {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agentName svg {
+  color: var(--accent);
+}
+
+.sortButton {
+  border: 0;
+  padding: 4px 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.table a {
+  color: var(--accent);
+}
+
+.sample {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.costGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.costPanel, .state {
+  padding: 16px;
+}
+
+.costPanel h3 {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.sectionTitle {
+  margin: 0 0 12px;
+}
+
+.donut > div {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.costList {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.costList > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.state {
+  margin: 0;
+}
+
+.page :is(a, input, button, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 950px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .costGrid {
+    grid-template-columns: 1fr;
+  }
+  .period {
+    justify-items: start;
+  }
+}

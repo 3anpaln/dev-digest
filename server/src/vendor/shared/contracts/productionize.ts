@@ -136,51 +136,60 @@ export type PluginImportResult = z.infer<typeof PluginImportResult>;
 // Agent Performance  (GET /agents/performance)
 // ---------------------------------------------------------------------------
 
-/** Per-agent performance row (aggregate across agent_runs + findings). */
+const count = z.number().int().nonnegative();
+const cost = z.number().finite().nonnegative();
+const rate = z.number().min(0).max(1).nullable();
+const instant = z.string().datetime();
+const rangeInstant = instant.refine((value) => !value.startsWith('0000-'), 'Expected a year after 0000');
+
+export const AgentPerformanceRange = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('1d') }).strict(),
+  z.object({ mode: z.literal('30d') }).strict(),
+  z.object({ mode: z.literal('custom'), start: rangeInstant, end: rangeInstant }).strict(),
+]).refine((range) => range.mode !== 'custom' || Date.parse(range.start) < Date.parse(range.end), {
+  path: ['end'],
+  message: 'End must be later than start',
+});
+export type AgentPerformanceRange = z.infer<typeof AgentPerformanceRange>;
+
 export const AgentPerfRow = z.object({
-  agent_id: z.string(),
-  agent_name: z.string(),
-  provider: z.string().nullable(),
-  model: z.string().nullable(),
-  runs: z.number().int(),
-  findings_total: z.number().int(),
-  accepted: z.number().int(),
-  dismissed: z.number().int(),
-  /** headline quality signal: accepted / (accepted + dismissed), 0..1 or null. */
-  accept_rate: z.number().nullable(),
-  dismiss_rate: z.number().nullable(),
-  avg_findings_per_run: z.number().nullable(),
-  total_cost_usd: z.number().nullable(),
-  avg_cost_usd: z.number().nullable(),
-  avg_latency_ms: z.number().nullable(),
-  last_run_at: z.string().nullable(),
-  findings_by_severity: z.object({
-    CRITICAL: z.number().int(),
-    WARNING: z.number().int(),
-    SUGGESTION: z.number().int(),
-  }),
-  /** recent findings-per-run trend (oldest→newest) for the sparkline. */
-  trend: z.array(z.number()),
+  key: z.string(),
+  agent_id: z.string().uuid().nullable(),
+  agent_name: z.string().nullable(),
+  detail_agent_id: z.string().uuid().nullable(),
+  runs: count,
+  priced_runs: count,
+  accepted: count,
+  dismissed: count,
+  decisions: count,
+  accept_rate: rate,
+  total_cost_usd: cost.nullable(),
+  avg_cost_usd: cost.nullable(),
+  avg_latency_ms: z.number().nonnegative().nullable(),
+  last_run_at: instant.nullable(),
 });
 export type AgentPerfRow = z.infer<typeof AgentPerfRow>;
 
-/** A donut segment {label,value,color}. */
 export const PerfCostSegment = z.object({
-  label: z.string(),
-  value: z.number(),
+  key: z.string(),
+  label: z.string().nullable(),
+  value: cost,
 });
 export type PerfCostSegment = z.infer<typeof PerfCostSegment>;
 
-/** Response of GET /agents/performance. */
 export const AgentPerf = z.object({
+  period: z.object({ start: instant, end: instant }),
   summary: z.object({
-    runs: z.number().int(),
-    total_cost_usd: z.number().nullable(),
-    avg_accept_rate: z.number().nullable(),
+    runs: count,
+    priced_runs: count,
+    total_cost_usd: cost.nullable(),
+    accepted: count,
+    dismissed: count,
+    decisions: count,
+    avg_accept_rate: rate,
     most_active_agent: z.string().nullable(),
   }),
   agents: z.array(AgentPerfRow),
-  /** cost split by agent and by model (for the two cost-breakdown donuts). */
   cost_by_agent: z.array(PerfCostSegment),
   cost_by_model: z.array(PerfCostSegment),
 });
