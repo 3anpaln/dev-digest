@@ -32,7 +32,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
     (id: string) => {
       setRepoId(id);
       const section = activeKeyFor(pathname);
-      if (section === "agents" || section === "skills") return;
+      if (section === "agents" || section === "skills" || section === "agent-performance") return;
       const page = section === "onboarding-tour" ? "onboarding"
         : section === "conventions" || section === "context" ? section : "pulls";
       router.push(`/repos/${id}/${page}`);

@@ -8,14 +8,9 @@ import type {
 } from "@devdigest/shared";
 import type { z } from "zod";
 import { api, apiFetch } from "../api";
+import { useWorkspace } from "./workspace";
 
-export function useEvalWorkspace() {
-  return useQuery({
-    queryKey: ["eval-workspace"],
-    queryFn: ({ signal }) => apiFetch<{ workspaceId: string }>("/workspace", { signal }),
-    staleTime: 30_000,
-  });
-}
+export const useEvalWorkspace = useWorkspace;
 
 function useEvalScope() {
   return useEvalWorkspace().data?.workspaceId;
